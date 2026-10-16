@@ -94,12 +94,36 @@ ClearSpend keeps everything in your browser's storage, and browsers keep that st
 
 Optional. Without the two settings below, ClearSpend stays local-only and never loads the Supabase library.
 
-**Set up (once):**
+**Try it locally first (Docker):** the official Supabase CLI (a dev dependency) runs the real Supabase services on your computer: Postgres, Auth, the REST API, Studio and a development mailbox. Configuration is in [`supabase/config.toml`](supabase/config.toml); the stack applies the migrations in `supabase/migrations/` when it starts.
 
-1. Create a Supabase project (the Free plan is enough for personal use), then apply [`supabase/migrations/20261015120000_clearspend_records.sql`](supabase/migrations/20261015120000_clearspend_records.sql) with the SQL editor, the Supabase CLI or the Supabase MCP. It creates one `records` table protected by row level security.
-2. Run [`supabase/tests/records_security.sql`](supabase/tests/records_security.sql) on the project. It checks the access rules with two made-up users inside a transaction that is rolled back, and ends with "records security tests passed".
-3. In Authentication → Sign In / Providers, keep **Email** on with **Confirm email** on, and leave anonymous sign-ins off. In Authentication → URL Configuration, set the Site URL to `http://localhost:5173` and add any other address you open ClearSpend from (for example your computer's LAN address) to the Redirect URLs.
-4. Copy `.env.example` to `.env.local` and fill in the Project URL and the **publishable** key from Project Settings → API. `.env.local` is git-ignored. Never put the secret (service-role) key in any `VITE_` variable: those are built into the page.
+| Step | Command |
+|---|---|
+| Start Docker Desktop, then the local services | `npm run supabase:start` |
+| Write the app's local settings (`.env.local-supabase.local`: local URL and publishable key only) | `npm run supabase:env` |
+| Run the app against them, at http://localhost:5175 | `npm run dev:local-supabase` |
+| Read sign-up and reset emails | Mailpit at http://127.0.0.1:54324 |
+| Look at the data | Studio at http://127.0.0.1:54323 |
+| Re-apply the migrations from scratch (deletes local data) | `npm run supabase:reset` |
+| Stop the local services (local data is kept in Docker volumes) | `npm run supabase:stop` |
+
+The local app runs on port 5175, a different address from the everyday 5173, so test accounts never share browser storage with your real local records. Local settings stay in `.env.local-supabase.local`, hosted ones in `.env.local`; both are git-ignored.
+
+**Tests that need the local stack** (run them after `npm run supabase:start`; `npm test` doesn't need Docker):
+
+| Command | What it checks |
+|---|---|
+| `npm run test:db:local` | [`supabase/security-tests/records_security.sql`](supabase/security-tests/records_security.sql) inside the local Supabase database, as the `postgres` role (rolled back; leaves nothing behind) |
+| `npm run test:integration:local` | Node tests through `@supabase/supabase-js`: sign-up, email confirmation and password reset via the local mailbox, wrong passwords, redirect allow-list, expired sessions, network failures (`src/integration/auth.integration.ts`); access rules for two disposable users and signed-out visitors through the REST API (`access.integration.ts`); and the full sync scenario suite through the app's real Supabase adapter (`engine.integration.ts`) |
+| `npm run test:e2e:local` | The whole app in your installed Chrome (Playwright), with separate browser profiles: sign-up and confirmation through the app, every record type syncing between two profiles, edits and deletions, reloads and restarts, an unreachable server, the browser's offline mode, an interrupted sync, switching accounts, sample data, upload consent, password reset and an expired session (`e2e/`). Needs `npm run supabase:env` first. |
+
+All test users and records are synthetic and are deleted afterwards. The local mailbox catches every email the local Auth service sends; that proves the flows and links work, **not** that a hosted project's email provider delivers mail.
+
+**Connect a hosted project later:**
+
+1. Create a Supabase project (the Free plan is enough for personal use), then apply the migration in `supabase/migrations/` with the SQL editor, the Supabase CLI (`supabase link`, then `supabase db push`) or the Supabase MCP.
+2. Run [`supabase/security-tests/records_security.sql`](supabase/security-tests/records_security.sql) on the project. It checks the access rules with two made-up users inside a transaction that is rolled back, and ends with "records security tests passed". Don't run `local_supabase_shim.sql` there: it's only for the PGlite tests.
+3. In Authentication → Sign In / Providers, keep **Email** on with **Confirm email** on, minimum password length 8, and anonymous sign-ins off. In Authentication → URL Configuration, set the Site URL to the address you open ClearSpend from (`http://localhost:5173` for everyday local use) and add any other addresses (for example your computer's LAN address) to the Redirect URLs.
+4. Copy `.env.example` to `.env.local` and fill in the Project URL and the **publishable** key from Project Settings → API. Never put the secret (service-role) key in any `VITE_` variable: those are built into the page.
 5. Restart `npm run dev`.
 
 **Email:** Supabase's built-in email service only delivers to members of your Supabase organization, about 2 emails per hour, and isn't meant for production. Until you add a custom SMTP provider (Authentication → Emails → SMTP settings), nobody outside your team can confirm a new account or receive a password reset.
@@ -109,7 +133,7 @@ Optional. Without the two settings below, ClearSpend stays local-only and never 
 - Every row belongs to one user. The server sets the owner from the signed-in session and never lets it change, so a crafted request can't create or move rows into another account.
 - Row level security limits reading, adding, changing and deleting to the owner's own rows. Signed-out visitors (the `anon` role) have no access at all, and anonymous Supabase sign-ins are refused.
 - The client only ever holds the public publishable key.
-- [`supabase/tests/records_security.sql`](supabase/tests/records_security.sql) checks all of this, and `npm test` runs it against the real migration on PGlite (Postgres compiled to WebAssembly), together with deliberately weakened copies of the migration to prove the checks catch them.
+- [`supabase/security-tests/records_security.sql`](supabase/security-tests/records_security.sql) checks all of this, and `npm test` runs it against the real migration on PGlite (Postgres compiled to WebAssembly), together with deliberately weakened copies of the migration to prove the checks catch them.
 
 **First sign-in on a browser that already has records:** ClearSpend lists what it holds (transactions, accounts, budgets, bills, goals and so on) and asks before uploading anything. You can download a backup first. **Add them to my account** merges them: nothing in the account is replaced, records both sides have keep the account's version, and only the rest is uploaded. **Not now** signs you out and leaves the browser's records untouched. Sample records are never uploaded. Records from a different account are never merged: if a browser still holds another account's unsynced changes, ClearSpend warns and only removes them if you say so.
 
@@ -127,7 +151,18 @@ Optional. Without the two settings below, ClearSpend stays local-only and never 
 - **Sign out** (Settings → Account and sync) removes the records from that browser only, after warning if changes haven't synced yet. If a session expires, **Sign in again** keeps the unsynced changes and resumes.
 - **Delete everything** and **Restore backup → Replace** apply to the account, so they reach every signed-in device.
 
-**What has and hasn't been verified:** the sync engine runs against an in-memory fake server (`src/test/fakeSyncServer.ts`) and against the real migration on PGlite (`src/test/pgliteSupabase.ts`); the sign-in screens run against a fake account service (`src/test/fakeAccount.ts`). None of this is the hosted Supabase service: its Auth server, REST API and email delivery haven't been exercised yet.
+**What has and hasn't been verified:**
+
+| Layer | Fake / simulated | PGlite (real Postgres, Supabase shim) | Local Supabase stack | Hosted Supabase |
+|---|---|---|---|---|
+| Access rules (RLS, grants, ownership) | — | `npm test` | `test:db:local`, `test:integration:local` | not yet |
+| Sync engine scenarios | `npm test` | `npm test` | `test:integration:local` | not yet |
+| Sign-in, email links, sessions | `npm test` (fake account service) | — | `test:integration:local`, `test:e2e:local` | not yet |
+| Whole app across browser profiles | — | — | `test:e2e:local` | not yet |
+
+Real email delivery, a hosted project's settings and rate limits, and production hosting haven't been tested.
+
+**Troubleshooting Docker Desktop on Windows:** if it quits at start-up with "remove `…\Docker\run\dockerInference`: The file cannot be accessed by the system" (or the same error for `docker-secrets-engine\engine.sock`), a socket file left by an earlier run can't be removed by Windows. Quit Docker Desktop and delete that file from WSL, for example `wsl --exec rm -f /mnt/c/Users/<you>/AppData/Local/Docker/run/dockerInference`, then start Docker Desktop again.
 
 ## Project layout
 
@@ -137,7 +172,11 @@ src/domain/     Pure financial logic: money, dates, summaries, budgets, recurrin
 src/data/       Persistence (Dexie/IndexedDB) and the data-access functions screens call.
 src/sync/       Optional sync: change tracking, push/pull engine, Supabase adapter, status.
 src/auth/       Optional accounts: sign-in screens, session, linking a device to an account.
-supabase/       Database migrations for accounts and sync, and their security tests (tests/).
+supabase/       Local stack configuration (config.toml), database migrations, and their security tests
+                (security-tests/).
+src/integration/ Tests against the local Supabase stack (Node).
+e2e/            Browser tests against the local Supabase stack (Playwright).
+scripts/        Local Supabase helpers (settings file, database security tests).
 src/hooks/      Live data context, formatters, theme, selected month.
 src/components/ Design system (ui/), charts, layout and navigation.
 src/features/   One folder per section (dashboard, transactions, budgets, ...).

@@ -136,6 +136,18 @@ describe('with accounts turned on', () => {
     expect((await screen.findAllByRole('link', { name: 'Offline' })).length).toBeGreaterThan(0);
   });
 
+  it('opens a linked device offline when the stored session can’t be refreshed for a long time', async () => {
+    const owner = await seedAccount('slow@example.test', 'a long passphrase');
+    await bindToAccount(db, owner);
+    await syncOnce(db, server.remoteFor(owner.id), owner.id);
+    account.restoreHangs = true;
+    server.offline = true;
+    renderApp();
+    goTo('/transactions');
+    expect(await screen.findByText('Groceries from the phone', undefined, { timeout: 8000 })).toBeInTheDocument();
+    expect((await screen.findAllByRole('link', { name: 'Offline' })).length).toBeGreaterThan(0);
+  }, 15_000);
+
   it('asks for a connection on a device that was never linked', async () => {
     account.offline = true;
     renderApp();

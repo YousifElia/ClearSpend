@@ -4,7 +4,7 @@
  * security tests and to run the sync engine against the real SQL.
  */
 import { PGlite } from '@electric-sql/pglite';
-import shim from '../../supabase/tests/local_supabase_shim.sql?raw';
+import shim from '../../supabase/security-tests/local_supabase_shim.sql?raw';
 import type { PushRow, RemoteRow, SyncRemote } from '../sync/engine';
 
 const migrationFiles = import.meta.glob('../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;

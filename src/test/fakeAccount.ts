@@ -16,6 +16,8 @@ export class FakeAccount implements AccountService {
   offline = false;
   /** Simulate a session revoked or expired elsewhere: every sync request is refused as signed out. */
   sessionEnded = false;
+  /** Simulate an expired session whose refresh keeps retrying without a connection: restore never settles. */
+  restoreHangs = false;
   calls: string[] = [];
 
   constructor(readonly server: FakeSyncServer) {}
@@ -36,6 +38,7 @@ export class FakeAccount implements AccountService {
   }
 
   async restoreSession(): Promise<RestoredSession> {
+    if (this.restoreHangs) return new Promise<RestoredSession>(() => undefined);
     return { user: this.offline ? null : this.session, offline: this.offline, recovery: false, linkError: null };
   }
 

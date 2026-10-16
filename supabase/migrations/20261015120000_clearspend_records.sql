@@ -11,7 +11,7 @@
 -- Access: row level security limits every operation to the caller's own rows. Anonymous visitors
 -- (the `anon` role) have no privileges at all, and anonymous Supabase sign-ins are refused even
 -- though they use the `authenticated` role. The app's publishable key is public by design; these
--- rules are the protection. Tests: supabase/tests/records_security.sql.
+-- rules are the protection. Tests: supabase/security-tests/records_security.sql.
 --
 -- Conflicts: `edited_at` is when the change was made on the device. An update carrying an older
 -- edit than the stored one is skipped, so a late-arriving offline edit can't overwrite a newer

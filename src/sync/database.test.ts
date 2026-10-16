@@ -1,11 +1,11 @@
 /**
  * Database-level tests: the real migration on a real Postgres engine (PGlite), with Supabase's
- * roles and auth functions provided by supabase/tests/local_supabase_shim.sql. The checks
- * themselves live in supabase/tests/records_security.sql so they can also be run, unchanged, on
+ * roles and auth functions provided by supabase/security-tests/local_supabase_shim.sql. The checks
+ * themselves live in supabase/security-tests/records_security.sql so they can also be run, unchanged, on
  * the hosted Supabase project.
  */
 import { describe, expect, it } from 'vitest';
-import securityTests from '../../supabase/tests/records_security.sql?raw';
+import securityTests from '../../supabase/security-tests/records_security.sql?raw';
 import { createSupabaseLikeDb, MIGRATIONS } from '../test/pgliteSupabase';
 
 async function runSecurityTests(migrations: string[]) {
@@ -30,7 +30,7 @@ function without(fragment: string, replacement = ''): string[] {
 }
 
 describe('public.records security (real Postgres)', () => {
-  it('passes every check in supabase/tests/records_security.sql and leaves nothing behind', async () => {
+  it('passes every check in supabase/security-tests/records_security.sql and leaves nothing behind', async () => {
     expect(MIGRATIONS.length).toBeGreaterThan(0);
     expect(await runSecurityTests(MIGRATIONS)).toEqual({ passed: true, leftBehind: 0 });
   }, 30_000);

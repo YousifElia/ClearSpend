@@ -23,6 +23,15 @@
         "accounts-ui"
       ],
       "port": 5174
+    },
+    {
+      "name": "clearspend-local-supabase",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:local-supabase"
+      ],
+      "port": 5175
     }
   ]
 }

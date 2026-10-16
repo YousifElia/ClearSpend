@@ -34,6 +34,8 @@ interface AccountContextValue {
 const AccountContext = createContext<AccountContextValue | null>(null);
 
 const OFFLINE_NOTICE = 'You’re offline. Signing in needs a connection the first time on each device.';
+/** How long to wait for the stored session before opening a linked device offline. */
+const RESTORE_WAIT_MS = 4000;
 
 export function AccountProvider({ service, db = appDb, children }: { service: AccountService; db?: ClearSpendDB; children: ReactNode }) {
   const [state, setState] = useState<AccountState>({ status: 'loading' });
@@ -58,19 +60,38 @@ export function AccountProvider({ service, db = appDb, children }: { service: Ac
         : { status: 'signed-out', notice: OFFLINE_NOTICE };
     };
 
+    const restored: Promise<AccountState> = service.restoreSession().then(
+      async (session): Promise<AccountState> => {
+        if (session.user) return session.recovery ? { status: 'recovery', user: session.user } : { status: 'signed-in', user: session.user, offline: false };
+        if (session.offline) return offlineFallback();
+        return { status: 'signed-out', notice: session.linkError };
+      },
+      // The account library couldn't load (usually no connection).
+      () => offlineFallback(),
+    );
+
+    // An auth event may already have arrived; it is newer than the stored session. A result also
+    // replaces the temporary offline opening below.
+    const apply = (next: AccountState) => {
+      if (active) setState((previous) => (previous.status === 'loading' || (previous.status === 'signed-in' && previous.offline) ? next : previous));
+    };
+
     void (async () => {
-      let next: AccountState;
-      try {
-        const restored = await service.restoreSession();
-        if (restored.user) next = restored.recovery ? { status: 'recovery', user: restored.user } : { status: 'signed-in', user: restored.user, offline: false };
-        else if (restored.offline) next = await offlineFallback();
-        else next = { status: 'signed-out', notice: restored.linkError };
-      } catch {
-        // The account library couldn't load (usually no connection).
-        next = await offlineFallback();
+      // Without a connection, refreshing an expired session keeps retrying for up to 30 seconds. A
+      // device already linked to an account opens with its local records meanwhile.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const slow = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), RESTORE_WAIT_MS);
+      });
+      const quick = await Promise.race([restored, slow]);
+      clearTimeout(timer);
+      if (quick) {
+        apply(quick);
+        return;
       }
-      // An auth event may already have arrived; it is newer than the stored session.
-      if (active) setState((previous) => (previous.status === 'loading' ? next : previous));
+      const meta = await getMeta(db);
+      if (meta.ownerUserId) apply({ status: 'signed-in', user: { id: meta.ownerUserId, email: meta.ownerEmail }, offline: true });
+      apply(await restored);
     })();
 
     return () => {
