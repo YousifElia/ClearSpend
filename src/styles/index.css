@@ -1,0 +1,413 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-canvas: var(--cs-canvas);
+  --color-surface: var(--cs-surface);
+  --color-subtle: var(--cs-subtle);
+  --color-sage: var(--cs-sage);
+  --color-sage-strong: var(--cs-sage-strong);
+  --color-sunken: var(--cs-sunken);
+  --color-line: var(--cs-line);
+  --color-line-strong: var(--cs-line-strong);
+  --color-control: var(--cs-control);
+  --color-ink: var(--cs-ink);
+  --color-ink-2: var(--cs-ink-2);
+  --color-ink-3: var(--cs-ink-3);
+  --color-forest: var(--cs-forest);
+  --color-forest-2: var(--cs-forest-2);
+  --color-forest-line: var(--cs-forest-line);
+  --color-on-forest: var(--cs-on-forest);
+  --color-on-forest-2: var(--cs-on-forest-2);
+  --color-accent: var(--cs-accent);
+  --color-accent-strong: var(--cs-accent-strong);
+  --color-accent-soft: var(--cs-accent-soft);
+  --color-on-accent: var(--cs-on-accent);
+  --color-lime: var(--cs-lime);
+  --color-lime-strong: var(--cs-lime-strong);
+  --color-lime-soft: var(--cs-lime-soft);
+  --color-on-lime: var(--cs-on-lime);
+  --color-warn: var(--cs-warn);
+  --color-warn-soft: var(--cs-warn-soft);
+  --color-danger: var(--cs-danger);
+  --color-danger-soft: var(--cs-danger-soft);
+  --color-info: var(--cs-info);
+  --color-info-soft: var(--cs-info-soft);
+  --color-focus: var(--cs-focus);
+  --color-bar: var(--cs-bar);
+  --color-bar-selected: var(--cs-bar-selected);
+
+  --font-sans: 'Hanken Grotesk Variable', 'Hanken Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Literata Variable', 'Literata', Georgia, 'Times New Roman', serif;
+
+  --shadow-card: var(--cs-shadow);
+  --shadow-raised: var(--cs-shadow-raised);
+  --shadow-pop: var(--cs-shadow-pop);
+
+  --ease-out-soft: var(--cs-ease-out);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    scrollbar-color: var(--cs-line-strong) transparent;
+  }
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+    font-size: 15px;
+    line-height: 1.5;
+    font-feature-settings: 'ss01' off;
+    caret-color: var(--cs-accent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--cs-focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--cs-lime-soft);
+    color: var(--cs-ink);
+  }
+  .dark ::selection {
+    background: color-mix(in srgb, var(--cs-lime) 30%, transparent);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  a {
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+  button,
+  [role='button'],
+  a,
+  summary,
+  label[for],
+  select {
+    touch-action: manipulation;
+  }
+  button:not(:disabled),
+  summary,
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+  input[type='date']::-webkit-calendar-picker-indicator {
+    opacity: 0.6;
+    cursor: pointer;
+  }
+  .dark input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--cs-accent);
+  }
+  /* Grid items default to min-width:auto, which lets long unbroken content (truncated names,
+     amounts) stretch a column past the viewport on phones. */
+  .grid > * {
+    min-width: 0;
+  }
+  dialog::backdrop {
+    background: var(--cs-backdrop);
+  }
+  /* Disclosures draw their own chevron instead of the browser's triangle. */
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::after {
+    content: '';
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    background-color: currentColor;
+    mask: var(--cs-chevron-mask) center / contain no-repeat;
+  }
+  details[open] > summary::after {
+    transform: rotate(180deg);
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--cs-line-strong);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer utilities {
+  .num {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .display {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    letter-spacing: -0.012em;
+  }
+  /* Lead figures: the display face, tabular, slightly tightened at large sizes. */
+  .figure {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: -0.025em;
+    font-weight: 560;
+  }
+  /* Accounting convention: a total is closed with a double rule. */
+  .rule-total {
+    border-bottom: 3px double var(--cs-ink);
+  }
+  /* Estimates are hatched, never solid, so they can't be mistaken for recorded amounts. */
+  .hatch {
+    background-image: repeating-linear-gradient(-45deg, var(--cs-hatch) 0 2px, transparent 2px 6px);
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+  .tabular-label {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--cs-ink-3);
+  }
+}
+
+/* ---------- Motion ----------
+ * State, feedback and continuity only. Nothing animates a money figure: amounts always render
+ * their final value; only bar geometry eases into place. Everything here is opt-in through
+ * prefers-reduced-motion: no-preference, and the reduced path keeps colour/opacity feedback. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-in {
+    animation: cs-rise var(--cs-dur-state) var(--cs-ease-out) both;
+  }
+  .stagger > * {
+    animation: cs-rise var(--cs-dur-state) var(--cs-ease-out) both;
+  }
+  .stagger > *:nth-child(2) {
+    animation-delay: 30ms;
+  }
+  .stagger > *:nth-child(3) {
+    animation-delay: 60ms;
+  }
+  .stagger > *:nth-child(4) {
+    animation-delay: 90ms;
+  }
+  .stagger > *:nth-child(n + 5) {
+    animation-delay: 120ms;
+  }
+
+  /* Horizontal bars (budgets, goals, categories): grow from the start once, then ease between values. */
+  .bar-grow {
+    transform-origin: left center;
+    transition: transform var(--cs-dur-data) var(--cs-ease-out);
+    animation: cs-grow-x 640ms var(--cs-ease-out) both;
+  }
+  /* Chart columns: rise once, then ease when the period changes. */
+  .col-grow {
+    transform-origin: center bottom;
+    transition:
+      transform var(--cs-dur-data) var(--cs-ease-out),
+      background-color var(--cs-dur-quick) ease-out;
+    animation: cs-grow-y 560ms var(--cs-ease-out) both;
+  }
+  .col-move {
+    transition: transform var(--cs-dur-data) var(--cs-ease-out);
+  }
+  /* The month runway: each band unrolls from its own start, the estimate after the record. */
+  .runway-band {
+    transition: clip-path var(--cs-dur-data) var(--cs-ease-out);
+    animation: cs-runway 720ms var(--cs-ease-out) both;
+  }
+  .runway-band.hatch {
+    animation-delay: 220ms;
+  }
+
+  /* Pressable feedback: a small, immediate settle. */
+  .press {
+    transition:
+      transform var(--cs-dur-press) ease-out,
+      background-color var(--cs-dur-quick) ease-out,
+      border-color var(--cs-dur-quick) ease-out,
+      color var(--cs-dur-quick) ease-out,
+      box-shadow var(--cs-dur-quick) ease-out;
+  }
+  summary::after {
+    transition: transform var(--cs-dur-quick) var(--cs-ease-out);
+  }
+  .press:active:not(:disabled) {
+    transform: translateY(1px) scale(0.985);
+  }
+
+  dialog[open] {
+    animation: cs-dialog-in 280ms var(--cs-ease-out);
+  }
+  dialog[open]::backdrop {
+    animation: cs-fade 200ms ease-out;
+  }
+  dialog[data-closing] {
+    animation: cs-dialog-out 140ms var(--cs-ease-in) forwards;
+  }
+  dialog[data-closing]::backdrop {
+    animation: cs-fade-out 140ms ease-in forwards;
+  }
+  @media (max-width: 639px) {
+    dialog.sheet[open] {
+      animation: cs-sheet-in 320ms var(--cs-ease-out);
+    }
+    dialog.sheet[data-closing] {
+      animation: cs-sheet-out 160ms var(--cs-ease-in) forwards;
+    }
+  }
+
+  .toast-in {
+    animation: cs-toast-in 300ms var(--cs-ease-out) both;
+  }
+  .saved-tick {
+    animation: cs-tick 420ms var(--cs-ease-out) both;
+  }
+
+  /* Section transitions: only the main column cross-fades; the shell stays put. */
+  ::view-transition-old(cs-main) {
+    animation: cs-fade-out 120ms ease-in both;
+  }
+  ::view-transition-new(cs-main) {
+    animation: cs-rise 260ms var(--cs-ease-out) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .toast-in {
+    animation: cs-fade 120ms ease-out both;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+@keyframes cs-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cs-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cs-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes cs-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes cs-runway {
+  from {
+    clip-path: inset(0 calc(100% - var(--s, 0%)) 0 var(--s, 0%));
+  }
+}
+@keyframes cs-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes cs-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cs-dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+}
+@keyframes cs-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes cs-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes cs-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cs-tick {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+dialog[data-closing] {
+  pointer-events: none;
+}
+
+/* Category chips tint from the category's own colour; in dark mode the glyph lifts toward white so it stays legible. */
+@layer components {
+  .cat-chip {
+    background-color: color-mix(in srgb, var(--cat) 15%, transparent);
+    color: var(--cat);
+  }
+  .dark .cat-chip {
+    background-color: color-mix(in srgb, var(--cat) 26%, transparent);
+    color: color-mix(in srgb, var(--cat) 50%, white);
+  }
+}

@@ -1,0 +1,904 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-14T12:17:17.568Z",
+  "title": "Design System: ClearSpend",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Ivory Canvas",
+        "canonical": "#f4efe4",
+        "cssVar": "--cs-canvas",
+        "dark": "#0e1611",
+        "tonalRamp": [
+          "#0e0b05",
+          "#27241b",
+          "#433f37",
+          "#615d54",
+          "#848076",
+          "#a9a49a",
+          "#cfcabf",
+          "#f3eee3"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#fbf8f1",
+        "cssVar": "--cs-surface",
+        "dark": "#151f19",
+        "tonalRamp": [
+          "#0d0b07",
+          "#26241f",
+          "#423f3a",
+          "#605d57",
+          "#83807a",
+          "#a7a49e",
+          "#cdcac3",
+          "#f1eee7"
+        ]
+      },
+      "subtle-wash": {
+        "role": "neutral",
+        "displayName": "Subtle Wash",
+        "canonical": "#ece6d8",
+        "cssVar": "--cs-subtle",
+        "dark": "#1b261f",
+        "tonalRamp": [
+          "#0f0b03",
+          "#282419",
+          "#443f34",
+          "#625d51",
+          "#858073",
+          "#aaa497",
+          "#d0cabc",
+          "#f4eee0"
+        ]
+      },
+      "sage": {
+        "role": "secondary",
+        "displayName": "Sage",
+        "canonical": "#e4e9da",
+        "cssVar": "--cs-sage",
+        "dark": "#1b2920",
+        "tonalRamp": [
+          "#0a0d04",
+          "#22261b",
+          "#3e4236",
+          "#5b6053",
+          "#7e8275",
+          "#a2a799",
+          "#c8cdbe",
+          "#ecf1e2"
+        ]
+      },
+      "sage-strong": {
+        "role": "secondary",
+        "displayName": "Sage Strong",
+        "canonical": "#d3dcc6",
+        "cssVar": "--cs-sage-strong",
+        "dark": "#243529",
+        "tonalRamp": [
+          "#080d02",
+          "#202716",
+          "#3c4331",
+          "#59614e",
+          "#7c8470",
+          "#a0a893",
+          "#c6ceb9",
+          "#e9f3dc"
+        ]
+      },
+      "sunken": {
+        "role": "neutral",
+        "displayName": "Sunken Well",
+        "canonical": "#e9e3d5",
+        "cssVar": "--cs-sunken",
+        "dark": "#0a100c",
+        "tonalRamp": [
+          "#0f0b03",
+          "#282419",
+          "#443f34",
+          "#625d51",
+          "#858073",
+          "#aaa497",
+          "#d0cabc",
+          "#f4eee0"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Warm Hairline",
+        "canonical": "#ddd5c3",
+        "cssVar": "--cs-line",
+        "dark": "#25322a",
+        "tonalRamp": [
+          "#100a01",
+          "#292315",
+          "#463f30",
+          "#645d4d",
+          "#87806f",
+          "#aca493",
+          "#d2cab8",
+          "#f6eedb"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Warm Hairline Strong",
+        "canonical": "#c5bba5",
+        "cssVar": "--cs-line-strong",
+        "dark": "#3a4a3f",
+        "tonalRamp": [
+          "#110a00",
+          "#2b2311",
+          "#473f2c",
+          "#665d49",
+          "#897f6b",
+          "#ada48e",
+          "#d4cab3",
+          "#f8eed7"
+        ]
+      },
+      "control-border": {
+        "role": "neutral",
+        "displayName": "Control Border",
+        "canonical": "#8e8371",
+        "cssVar": "--cs-control",
+        "dark": "#647866",
+        "tonalRamp": [
+          "#120a00",
+          "#2c2213",
+          "#483e2e",
+          "#665c4b",
+          "#8a7f6d",
+          "#aea390",
+          "#d5c9b6",
+          "#f9edd9"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Forest Ink",
+        "canonical": "#15261c",
+        "cssVar": "--cs-ink",
+        "dark": "#eceee3",
+        "tonalRamp": [
+          "#020f07",
+          "#17281e",
+          "#33453a",
+          "#506357",
+          "#728679",
+          "#96ab9d",
+          "#bbd1c3",
+          "#dff5e7"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Forest Ink 2",
+        "canonical": "#46544a",
+        "cssVar": "--cs-ink-2",
+        "dark": "#b6bfb2",
+        "tonalRamp": [
+          "#040e07",
+          "#1b281f",
+          "#36443a",
+          "#536258",
+          "#76857a",
+          "#9aa99e",
+          "#bfcfc4",
+          "#e3f4e7"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Forest Ink 3",
+        "canonical": "#5c685e",
+        "cssVar": "--cs-ink-3",
+        "dark": "#929d90",
+        "tonalRamp": [
+          "#050e07",
+          "#1d271f",
+          "#38433a",
+          "#556157",
+          "#78847a",
+          "#9ca99e",
+          "#c1cfc3",
+          "#e5f3e7"
+        ]
+      },
+      "forest": {
+        "role": "secondary",
+        "displayName": "Deep Forest",
+        "canonical": "#13321f",
+        "cssVar": "--cs-forest",
+        "dark": "#0b140f",
+        "tonalRamp": [
+          "#001103",
+          "#0c2b19",
+          "#294834",
+          "#466651",
+          "#688a73",
+          "#8caf97",
+          "#b1d5bc",
+          "#d5f9e0"
+        ]
+      },
+      "forest-2": {
+        "role": "secondary",
+        "displayName": "Forest Two",
+        "canonical": "#1c4430",
+        "cssVar": "--cs-forest-2",
+        "dark": "#1e3b2a",
+        "tonalRamp": [
+          "#001203",
+          "#012c1a",
+          "#214935",
+          "#406852",
+          "#628b74",
+          "#86b098",
+          "#abd7bd",
+          "#cefbe1"
+        ]
+      },
+      "forest-line": {
+        "role": "secondary",
+        "displayName": "Forest Line",
+        "canonical": "#2b5440",
+        "cssVar": "--cs-forest-line",
+        "dark": "#31533e",
+        "tonalRamp": [
+          "#001204",
+          "#002c1b",
+          "#204936",
+          "#3f6853",
+          "#618b75",
+          "#85b099",
+          "#aad7bf",
+          "#cdfbe2"
+        ]
+      },
+      "on-forest": {
+        "role": "secondary",
+        "displayName": "On Forest",
+        "canonical": "#eef0e4",
+        "cssVar": "--cs-on-forest",
+        "dark": "#eceee3",
+        "tonalRamp": [
+          "#0b0c05",
+          "#24251c",
+          "#3f4137",
+          "#5d5f55",
+          "#808177",
+          "#a4a69b",
+          "#caccc0",
+          "#eef0e4"
+        ]
+      },
+      "on-forest-2": {
+        "role": "secondary",
+        "displayName": "On Forest Muted",
+        "canonical": "#b4c4b2",
+        "cssVar": "--cs-on-forest-2",
+        "dark": "#a7b5a5",
+        "tonalRamp": [
+          "#040e04",
+          "#1b281a",
+          "#374435",
+          "#546252",
+          "#768574",
+          "#9aaa98",
+          "#c0d0be",
+          "#e3f4e1"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Ledger Green",
+        "canonical": "#1d6a45",
+        "cssVar": "--cs-accent",
+        "dark": "#7fcc9c",
+        "tonalRamp": [
+          "#001400",
+          "#003010",
+          "#004e2b",
+          "#226e48",
+          "#49926a",
+          "#6eb78e",
+          "#94deb3",
+          "#c0ffd9"
+        ]
+      },
+      "accent-strong": {
+        "role": "primary",
+        "displayName": "Ledger Green Strong",
+        "canonical": "#14532f",
+        "cssVar": "--cs-accent-strong",
+        "dark": "#a3ddb8",
+        "tonalRamp": [
+          "#001300",
+          "#002f0d",
+          "#0b4d29",
+          "#306c46",
+          "#549068",
+          "#78b58b",
+          "#9edcb0",
+          "#c4ffd5"
+        ]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Ledger Green Soft",
+        "canonical": "#dceadc",
+        "cssVar": "--cs-accent-soft",
+        "dark": "#1c3526",
+        "tonalRamp": [
+          "#050e06",
+          "#1d271d",
+          "#384338",
+          "#556156",
+          "#788478",
+          "#9ca99c",
+          "#c1cfc1",
+          "#e5f3e5"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "displayName": "On Ledger Green",
+        "canonical": "#ffffff",
+        "cssVar": "--cs-on-accent",
+        "dark": "#0b1a11",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#808080",
+          "#a4a4a4",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "lime": {
+        "role": "tertiary",
+        "displayName": "Citrus Lime",
+        "canonical": "#d4eb65",
+        "cssVar": "--cs-lime",
+        "dark": "#d4eb65",
+        "tonalRamp": [
+          "#0a0e00",
+          "#212900",
+          "#3b4700",
+          "#586700",
+          "#798b00",
+          "#9eaf4b",
+          "#c4d485",
+          "#e9f7b7"
+        ]
+      },
+      "lime-strong": {
+        "role": "tertiary",
+        "displayName": "Citrus Lime Strong",
+        "canonical": "#c3df3f",
+        "cssVar": "--cs-lime-strong",
+        "dark": "#e1f28a",
+        "tonalRamp": [
+          "#090e00",
+          "#202900",
+          "#3a4700",
+          "#566700",
+          "#778c00",
+          "#9cb04c",
+          "#c3d586",
+          "#e8f7b8"
+        ]
+      },
+      "lime-soft": {
+        "role": "tertiary",
+        "displayName": "Citrus Lime Soft",
+        "canonical": "#edf5c8",
+        "cssVar": "--cs-lime-soft",
+        "dark": "#2a3315",
+        "tonalRamp": [
+          "#0b0d00",
+          "#232700",
+          "#3e441d",
+          "#5c623a",
+          "#7e855c",
+          "#a2aa7f",
+          "#c8d0a4",
+          "#ecf4c7"
+        ]
+      },
+      "on-lime": {
+        "role": "tertiary",
+        "displayName": "On Citrus Lime",
+        "canonical": "#13321f",
+        "cssVar": "--cs-on-lime",
+        "dark": "#10200f",
+        "tonalRamp": [
+          "#001103",
+          "#0c2b19",
+          "#294834",
+          "#466651",
+          "#688a73",
+          "#8caf97",
+          "#b1d5bc",
+          "#d5f9e0"
+        ]
+      },
+      "warn": {
+        "role": "status",
+        "displayName": "Higher-spending Amber",
+        "canonical": "#8a5210",
+        "cssVar": "--cs-warn",
+        "dark": "#e3a862",
+        "tonalRamp": [
+          "#200000",
+          "#441100",
+          "#653000",
+          "#864e09",
+          "#ac7136",
+          "#d3965c",
+          "#fbbc81",
+          "#ffe3b5"
+        ]
+      },
+      "warn-soft": {
+        "role": "status",
+        "displayName": "Amber Soft",
+        "canonical": "#f3e4cc",
+        "cssVar": "--cs-warn-soft",
+        "dark": "#3a2b17",
+        "tonalRamp": [
+          "#130900",
+          "#2d220f",
+          "#4a3e2a",
+          "#685c47",
+          "#8c7e68",
+          "#b1a38c",
+          "#d7c8b1",
+          "#fcecd4"
+        ]
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "Over-budget Red",
+        "canonical": "#a23a2b",
+        "cssVar": "--cs-danger",
+        "dark": "#ef907e",
+        "tonalRamp": [
+          "#240000",
+          "#4b0200",
+          "#741a0f",
+          "#9d3627",
+          "#c65b4a",
+          "#e98473",
+          "#ffb1a1",
+          "#ffdbcd"
+        ]
+      },
+      "danger-soft": {
+        "role": "status",
+        "displayName": "Red Soft",
+        "canonical": "#f5dfd8",
+        "cssVar": "--cs-danger-soft",
+        "dark": "#3e211b",
+        "tonalRamp": [
+          "#140704",
+          "#2f201b",
+          "#4c3b36",
+          "#6b5953",
+          "#8f7b75",
+          "#b49f99",
+          "#dbc5be",
+          "#ffe9e2"
+        ]
+      },
+      "info": {
+        "role": "status",
+        "displayName": "Information Blue",
+        "canonical": "#335980",
+        "cssVar": "--cs-info",
+        "dark": "#93b4de",
+        "tonalRamp": [
+          "#00092a",
+          "#002548",
+          "#1c4267",
+          "#3a6088",
+          "#5c84ad",
+          "#80a9d4",
+          "#a5cffc",
+          "#c8f3ff"
+        ]
+      },
+      "info-soft": {
+        "role": "status",
+        "displayName": "Information Blue Soft",
+        "canonical": "#dfe7ef",
+        "cssVar": "--cs-info-soft",
+        "dark": "#1c2836",
+        "tonalRamp": [
+          "#070c11",
+          "#1f252b",
+          "#3a4147",
+          "#585e65",
+          "#7a8188",
+          "#9ea6ad",
+          "#c4ccd3",
+          "#e7f0f8"
+        ]
+      },
+      "focus": {
+        "role": "status",
+        "displayName": "Focus Blue",
+        "canonical": "#1f62b0",
+        "cssVar": "--cs-focus",
+        "dark": "#7db2ee",
+        "tonalRamp": [
+          "#00072d",
+          "#002154",
+          "#003e80",
+          "#195daa",
+          "#4081d2",
+          "#6ca7f3",
+          "#9cceff",
+          "#c9f2ff"
+        ]
+      },
+      "bar": {
+        "role": "data",
+        "displayName": "Chart Sage",
+        "canonical": "#76896b",
+        "cssVar": "--cs-bar",
+        "dark": "#62775f",
+        "tonalRamp": [
+          "#030f00",
+          "#1a290f",
+          "#35462a",
+          "#526447",
+          "#748769",
+          "#98ac8d",
+          "#bed2b2",
+          "#e1f6d5"
+        ]
+      },
+      "bar-selected": {
+        "role": "data",
+        "displayName": "Selected Column",
+        "canonical": "#13321f",
+        "cssVar": "--cs-bar-selected",
+        "dark": "#d4eb65",
+        "tonalRamp": [
+          "#001103",
+          "#0c2b19",
+          "#294834",
+          "#466651",
+          "#688a73",
+          "#8caf97",
+          "#b1d5bc",
+          "#d5f9e0"
+        ]
+      },
+      "uncategorized": {
+        "role": "data",
+        "displayName": "Uncategorized Grey",
+        "canonical": "#8a8f88",
+        "cssVar": "--cs-uncategorized",
+        "dark": "#7d847c",
+        "tonalRamp": [
+          "#090c08",
+          "#212520",
+          "#3d413b",
+          "#5b5f59",
+          "#7d827b",
+          "#a1a69f",
+          "#c7ccc5",
+          "#ebf0e9"
+        ]
+      }
+    },
+    "themes": {
+      "light": ":root in src/styles/tokens.css",
+      "dark": ":root.dark in src/styles/tokens.css (class on <html>)"
+    },
+    "contrast": "WCAG 2.2, both themes: ink-3 and every status colour >= 4.5:1 on canvas, paper and sage; lime on forest >= 8:1; chart bars and control borders >= 3:1 on canvas (bar 3.3:1).",
+    "typographyMeta": {
+      "lead-figure": {
+        "displayName": "Lead Figure",
+        "purpose": "The one figure a screen leads with; secondary figures at 40/32/26/24px."
+      },
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page mastheads over a warm hairline rule."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Dialog titles and featured-block headings; empty-state titles at 19px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section and panel headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text; inputs 16px on phones, 15px from 640px."
+      },
+      "body-small": {
+        "displayName": "Body Small",
+        "purpose": "Row metadata, descriptions, hints, legends (13-14px)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Small sentence-case labels in ink-3; never uppercase."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Amounts in lists and ledgers, tabular lining numerals."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px rgb(60 48 24 / 0.06), 0 1px 1px rgb(60 48 24 / 0.04)",
+        "dark": "0 1px 2px rgb(0 0 0 / 0.35)",
+        "purpose": "Paper cards and the primary button."
+      },
+      {
+        "name": "raised",
+        "value": "0 2px 4px rgb(60 48 24 / 0.05), 0 8px 24px -12px rgb(60 48 24 / 0.18)",
+        "dark": "0 2px 4px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5)",
+        "purpose": "Selected segment of a segmented control."
+      },
+      {
+        "name": "pop",
+        "value": "0 24px 60px -18px rgb(19 50 31 / 0.35), 0 4px 12px rgb(60 48 24 / 0.08)",
+        "dark": "0 24px 60px -18px rgb(0 0 0 / 0.7), 0 4px 12px rgb(0 0 0 / 0.35)",
+        "purpose": "Dialogs, toasts, skip link."
+      },
+      {
+        "name": "backdrop",
+        "value": "rgb(19 30 23 / 0.42)",
+        "dark": "rgb(3 7 5 / 0.62)",
+        "purpose": "Modal dialog backdrop."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Arrivals and value changes; deceleration, no overshoot."
+      },
+      {
+        "name": "ease-in",
+        "value": "cubic-bezier(0.55, 0, 1, 0.45)",
+        "purpose": "Dialog and sheet exits."
+      },
+      {
+        "name": "dur-press",
+        "value": "100ms",
+        "purpose": "Press settle: translateY(1px) scale(0.985)."
+      },
+      {
+        "name": "dur-quick",
+        "value": "160ms",
+        "purpose": "Colour, border and chevron transitions."
+      },
+      {
+        "name": "dur-state",
+        "value": "240ms",
+        "purpose": "Section rise of 6px; list stagger 30ms per item, capped at 120ms."
+      },
+      {
+        "name": "dur-data",
+        "value": "420ms",
+        "purpose": "Bars, columns and runway bands easing between values."
+      },
+      {
+        "name": "entrance-geometry",
+        "value": "bars 640ms, trend columns 560ms, runway bands 720ms (estimate +220ms)",
+        "purpose": "One-time geometry entrance."
+      },
+      {
+        "name": "dialog",
+        "value": "in 280ms (sheet 320ms), out 140ms (sheet 160ms), backdrop fade 200ms",
+        "purpose": "Modal and bottom sheet."
+      },
+      {
+        "name": "route",
+        "value": "main column out 120ms, in 260ms rise; shell static",
+        "purpose": "View transitions between sections."
+      },
+      {
+        "name": "toast",
+        "value": "300ms rise; success tick 420ms",
+        "purpose": "Notifications."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "entrances become a 120ms fade; view transitions off; colour and opacity feedback kept",
+        "purpose": "All motion is opt-in via prefers-reduced-motion: no-preference."
+      },
+      {
+        "name": "no-money-animation",
+        "value": "none",
+        "purpose": "Money figures never animate; amounts render their final value; only bar geometry moves."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px",
+        "purpose": "Dialogs stop being bottom sheets; targets step to 40px; runway legend becomes three columns."
+      },
+      {
+        "name": "md",
+        "value": "768px",
+        "purpose": "Two-column grids on some screens."
+      },
+      {
+        "name": "lg",
+        "value": "1024px",
+        "purpose": "Forest rail replaces the top bar and bottom nav; 12-column Home grid."
+      }
+    ],
+    "signatureDevices": {
+      "runway": "Month runway: 16px bar; spent forest (lime in dark), overspend red past an ink limit tick, expected bills hatched over sage-strong, ink pace tick with a diamond head; the legend writes out every figure.",
+      "doubleRule": "border-bottom: 3px double ink on true totals only (Home net cash flow, Recurring monthly total).",
+      "hatch": "repeating-linear-gradient(-45deg, ink-3 at 38% 0 2px, transparent 2px 6px); estimates only.",
+      "sampleTag": "Dashed info stroke at 70%, transparent ground, on every sample record.",
+      "dateStamp": "Recurring: 48px tile, short month 11px over day 20px Literata; canvas when neutral, forest when due within 7 days, danger-soft when overdue. Home bills: 12px tabular date column."
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ledger-green action on ivory.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>Add transaction</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:8px;font-family:\"Hanken Grotesk Variable\",\"Hanken Grotesk\",system-ui,sans-serif;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;transition:transform 100ms ease-out,background-color 160ms ease-out,border-color 160ms ease-out,color 160ms ease-out;background:var(--cs-accent);color:var(--cs-on-accent);border:0;box-shadow:var(--cs-shadow);} .ds-btn-primary:hover{background:var(--cs-accent-strong);} .ds-btn-primary:active{transform:translateY(1px) scale(0.985);} .ds-btn-primary:focus-visible{outline:2px solid var(--cs-focus);outline-offset:2px;}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "The default button: paper with a strong hairline.",
+      "html": "<button class=\"ds-btn-secondary\">Import CSV</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:8px;font-family:\"Hanken Grotesk Variable\",\"Hanken Grotesk\",system-ui,sans-serif;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;transition:transform 100ms ease-out,background-color 160ms ease-out,border-color 160ms ease-out,color 160ms ease-out;background:var(--cs-surface);color:var(--cs-ink);border:1px solid var(--cs-line-strong);} .ds-btn-secondary:hover{background:var(--cs-subtle);border-color:var(--cs-control);} .ds-btn-secondary:active{transform:translateY(1px) scale(0.985);} .ds-btn-secondary:focus-visible{outline:2px solid var(--cs-focus);outline-offset:2px;}"
+    },
+    {
+      "name": "Highlight Button",
+      "kind": "button",
+      "refersTo": "button-highlight",
+      "description": "Citrus lime, only for the one primary action on a forest ground.",
+      "html": "<div class=\"ds-forest-ground\"><button class=\"ds-btn-highlight\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>Add transaction</button></div>",
+      "css": ".ds-forest-ground{background:var(--cs-forest);padding:16px;border-radius:16px;max-width:240px;} .ds-btn-highlight{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:8px;font-family:\"Hanken Grotesk Variable\",\"Hanken Grotesk\",system-ui,sans-serif;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;transition:transform 100ms ease-out,background-color 160ms ease-out,border-color 160ms ease-out,color 160ms ease-out;width:100%;background:var(--cs-lime);color:var(--cs-on-lime);border:0;} .ds-btn-highlight:hover{background:var(--cs-lime-strong);} .ds-btn-highlight:active{transform:translateY(1px) scale(0.985);} .ds-btn-highlight:focus-visible{outline:2px solid var(--cs-focus);outline-offset:2px;}"
+    },
+    {
+      "name": "Money Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Paper field with a 3:1 control border and a soft focus-blue ring.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-amt\">Amount</label><div class=\"ds-money\"><span>$</span><input id=\"ds-amt\" class=\"ds-input\" inputmode=\"decimal\" placeholder=\"0.00\"></div><p class=\"ds-field-hint\">Enter the amount as it appears on the receipt.</p></div>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;font-family:\"Hanken Grotesk Variable\",\"Hanken Grotesk\",system-ui,sans-serif;max-width:320px;} .ds-field-label{font-size:13px;font-weight:600;color:var(--cs-ink);} .ds-money{position:relative;} .ds-money span{position:absolute;left:12px;top:0;bottom:0;display:flex;align-items:center;color:var(--cs-ink-3);} .ds-input{width:100%;height:40px;padding:0 12px 0 28px;border:1px solid var(--cs-control);border-radius:8px;background:var(--cs-surface);color:var(--cs-ink);font:inherit;font-size:15px;font-variant-numeric:tabular-nums lining-nums;transition:border-color 150ms,box-shadow 150ms;} .ds-input::placeholder{color:var(--cs-ink-3);} .ds-input:hover{border-color:var(--cs-ink-2);} .ds-input:focus{outline:none;border-color:var(--cs-focus);box-shadow:0 0 0 3px color-mix(in srgb,var(--cs-focus) 20%,transparent);} .ds-field-hint{margin:0;font-size:13px;color:var(--cs-ink-3);}"
+    },
+    {
+      "name": "Mobile Bottom Nav",
+      "kind": "nav",
+      "refersTo": null,
+      "description": "Paper bottom bar below 1024px; the active slot gets a sage-strong pill.",
+      "html": "<nav class=\"ds-bnav\"><a class=\"ds-bnav-item is-active\" href=\"#\"><span class=\"ds-bnav-pill\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 10.5 12 3l9 7.5V21H3z\"/></svg></span>Home</a><a class=\"ds-bnav-item\" href=\"#\"><span class=\"ds-bnav-pill\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 3 4 7l4 4\"/><path d=\"M4 7h16\"/><path d=\"m16 21 4-4-4-4\"/><path d=\"M20 17H4\"/></svg></span>Transactions</a><a class=\"ds-bnav-item\" href=\"#\"><span class=\"ds-bnav-pill\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"5\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/></svg></span>More</a></nav>",
+      "css": ".ds-bnav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--cs-surface);border-top:1px solid var(--cs-line);font-family:\"Hanken Grotesk Variable\",\"Hanken Grotesk\",system-ui,sans-serif;max-width:400px;} .ds-bnav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;padding-top:6px;font-size:11px;font-weight:500;color:var(--cs-ink-3);text-decoration:none;} .ds-bnav-item:hover{color:var(--cs-ink);} .ds-bnav-item.is-active{font-weight:600;color:var(--cs-ink);} .ds-bnav-pill{display:flex;align-items:center;justify-content:center;width:48px;height:28px;border-radius:999px;transition:background-color 200ms;} .ds-bnav-item.is-active .ds-bnav-pill{background:var(--cs-sage-strong);color:var(--cs-forest);} .ds-bnav-item:focus-visible{outline:2px solid var(--cs-focus);outline-offset:2px;border-radius:4px;}"
+    },
+    {
+      "name": "Sample Tag",
+      "kind": "chip",
+      "refersTo": "badge-sample",
+      "description": "Dashed info tag on every made-up record; reads as not real without colour.",
+      "html": "<span class=\"ds-row\">Loblaws <span class=\"ds-badge-sample\">Sample</span></span>",
+      "css": ".ds-row{display:inline-flex;align-items:center;gap:6px;font-family:\"Hanken Grotesk Variable\",\"Hanken Grotesk\",system-ui,sans-serif;font-size:14px;font-weight:600;color:var(--cs-ink);} .ds-badge-sample{display:inline-flex;align-items:center;padding:1px 6px;border:1px dashed color-mix(in srgb,var(--cs-info) 70%,transparent);border-radius:5px;font-size:12px;line-height:18px;font-weight:600;color:var(--cs-info);background:transparent;}"
+    },
+    {
+      "name": "Sage Panel",
+      "kind": "card",
+      "refersTo": "panel-sage",
+      "description": "Borderless supporting panel with a Literata title, sage-strong dividers and date-column bills.",
+      "html": "<section class=\"ds-sage\"><h2 class=\"ds-sage-title\">Upcoming bills</h2><p class=\"ds-sage-desc\">Expected, not counted until paid</p><ul class=\"ds-sage-list\"><li><span class=\"ds-date\">Oct 15</span><span class=\"ds-name\">Phone plan</span><span class=\"ds-amt\">$65.00</span></li><li><span class=\"ds-date\">Oct 20</span><span class=\"ds-name\">Home internet</span><span class=\"ds-amt\">$70.00</span></li></ul></section>",
+      "css": ".ds-sage{background:var(--cs-sage);border-radius:16px;padding:16px 20px 20px;max-width:340px;font-family:\"Hanken Grotesk Variable\",\"Hanken Grotesk\",system-ui,sans-serif;color:var(--cs-ink);} .ds-sage-title{margin:0;font-family:\"Literata Variable\",\"Literata\",Georgia,serif;font-optical-sizing:auto;letter-spacing:-0.012em;font-size:18px;font-weight:600;} .ds-sage-desc{margin:2px 0 8px;font-size:13px;color:var(--cs-ink-3);} .ds-sage-list{list-style:none;margin:0;padding:0;} .ds-sage-list li{display:flex;align-items:center;gap:12px;padding:10px 0;font-size:14px;border-top:1px solid var(--cs-sage-strong);} .ds-sage-list li:first-child{border-top:0;} .ds-date{width:48px;font-size:12px;font-weight:600;color:var(--cs-ink-2);font-variant-numeric:tabular-nums;} .ds-name{flex:1;font-weight:600;} .ds-amt{font-weight:600;font-variant-numeric:tabular-nums lining-nums;}"
+    },
+    {
+      "name": "Forest Featured Block",
+      "kind": "card",
+      "refersTo": "panel-forest",
+      "description": "One per screen: the featured insight or next step; lime for the link and key figures.",
+      "html": "<section class=\"ds-forest\"><h2 class=\"ds-forest-title\">Shopping is $89.00 over budget for October.</h2><p class=\"ds-forest-body\">You set $200.00 and spent $289.00.</p><dl class=\"ds-forest-figs\"><div><dt>Spent</dt><dd>$289.00</dd></div><div><dt>Budget</dt><dd>$200.00</dd></div></dl><a class=\"ds-forest-link\" href=\"#\">View the Shopping transactions</a></section>",
+      "css": ".ds-forest{background:var(--cs-forest);color:var(--cs-on-forest);border-radius:16px;box-shadow:inset 0 0 0 1px var(--cs-forest-line);padding:24px;max-width:340px;font-family:\"Hanken Grotesk Variable\",\"Hanken Grotesk\",system-ui,sans-serif;} .ds-forest-title{margin:0;font-family:\"Literata Variable\",\"Literata\",Georgia,serif;font-optical-sizing:auto;font-size:21px;line-height:1.25;font-weight:600;letter-spacing:-0.012em;} .ds-forest-body{margin:8px 0 16px;font-size:14px;color:var(--cs-on-forest-2);} .ds-forest-figs{display:flex;gap:40px;margin:0 0 16px;padding-top:16px;border-top:1px solid var(--cs-forest-line);} .ds-forest-figs dt{font-size:12px;color:var(--cs-on-forest-2);} .ds-forest-figs dd{margin:2px 0 0;font-size:15px;font-weight:600;color:var(--cs-lime);font-variant-numeric:tabular-nums lining-nums;} .ds-forest-link{font-size:13px;font-weight:600;color:var(--cs-lime);text-decoration:none;text-underline-offset:4px;} .ds-forest-link:hover{text-decoration:underline;} .ds-forest-link:focus-visible{outline:2px solid var(--cs-focus);outline-offset:2px;border-radius:4px;}"
+    },
+    {
+      "name": "Month Runway",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Signature: spent, expected bills hatched, left, and an even-pace tick, with every figure written out.",
+      "html": "<div class=\"ds-runway\"><div class=\"ds-runway-bar\"><div class=\"ds-runway-track\"><div class=\"ds-runway-spent\"></div><div class=\"ds-runway-est\"></div></div><div class=\"ds-runway-pace\"></div></div><dl class=\"ds-runway-legend\"><div><dt><i class=\"ds-sw ds-sw-spent\"></i>Spent of budget</dt><dd>$2,425.88 <span>of $3,290.00</span></dd></div><div><dt><i class=\"ds-sw ds-sw-est\"></i>Bills still expected</dt><dd>≈ $138.99 <span>estimate</span></dd></div><div><dt><i class=\"ds-sw\"></i>Left</dt><dd>$864.12</dd></div></dl></div>",
+      "css": ".ds-runway{max-width:560px;font-family:\"Hanken Grotesk Variable\",\"Hanken Grotesk\",system-ui,sans-serif;color:var(--cs-ink);} .ds-runway-bar{position:relative;height:16px;} .ds-runway-track{position:absolute;inset:0;overflow:hidden;border-radius:999px;background:var(--cs-sunken);box-shadow:inset 0 0 0 1px var(--cs-line);} .ds-runway-spent{position:absolute;inset:0;background:var(--cs-forest);clip-path:inset(0 26% 0 0);transition:clip-path 420ms cubic-bezier(0.16,1,0.3,1);} .ds-runway-est{position:absolute;inset:0;background-color:var(--cs-sage-strong);background-image:repeating-linear-gradient(-45deg,var(--cs-hatch) 0 2px,transparent 2px 6px);clip-path:inset(0 22% 0 74%);} .ds-runway-pace{position:absolute;top:-8px;bottom:-8px;left:73%;width:2px;border-radius:999px;background:var(--cs-ink);} .ds-runway-pace::before{content:\"\";position:absolute;top:-4px;left:-3px;width:8px;height:8px;background:var(--cs-ink);transform:rotate(45deg);} .ds-runway-legend{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 24px;margin:16px 0 0;font-size:13px;} .ds-runway-legend dt{display:flex;align-items:center;gap:6px;color:var(--cs-ink-2);} .ds-runway-legend dd{margin:2px 0 0;font-weight:600;font-variant-numeric:tabular-nums lining-nums;} .ds-runway-legend dd span{font-weight:400;color:var(--cs-ink-3);} .ds-sw{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--cs-sunken);box-shadow:inset 0 0 0 1px var(--cs-line-strong);} .ds-sw-spent{background:var(--cs-forest);box-shadow:none;} .ds-sw-est{background-color:var(--cs-sage-strong);background-image:repeating-linear-gradient(-45deg,var(--cs-hatch) 0 2px,transparent 2px 6px);}"
+    },
+    {
+      "name": "Ledger with Double Rule",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Signature: a plain ruled section whose true total closes with the accounting double rule.",
+      "html": "<section class=\"ds-ledger\"><h2>Cash flow</h2><dl><div><dt>Income</dt><dd>$1,850.00</dd></div><div class=\"ds-ledger-sub\"><dt>Spending</dt><dd>−$2,484.63</dd></div><div class=\"ds-ledger-total\"><dt>Net cash flow</dt><dd>−$634.63</dd></div></dl></section>",
+      "css": ".ds-ledger{max-width:380px;border-top:1px solid color-mix(in srgb,var(--cs-ink) 80%,transparent);font-family:\"Hanken Grotesk Variable\",\"Hanken Grotesk\",system-ui,sans-serif;color:var(--cs-ink);} .ds-ledger h2{margin:0;padding-top:12px;font-family:\"Literata Variable\",\"Literata\",Georgia,serif;font-optical-sizing:auto;font-size:18px;font-weight:600;letter-spacing:-0.012em;} .ds-ledger dl{margin:4px 0 0;font-size:15px;} .ds-ledger dl>div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:8px 0;} .ds-ledger dt{color:var(--cs-ink-2);} .ds-ledger dd{margin:0;font-weight:500;font-variant-numeric:tabular-nums lining-nums;} .ds-ledger .ds-ledger-sub{border-bottom:1px solid color-mix(in srgb,var(--cs-ink) 70%,transparent);} .ds-ledger .ds-ledger-total{border-bottom:3px double var(--cs-ink);padding:10px 0 8px;} .ds-ledger-total dt{font-weight:600;color:var(--cs-ink);} .ds-ledger-total dd{font-family:\"Literata Variable\",\"Literata\",Georgia,serif;font-optical-sizing:auto;font-size:26px;font-weight:560;letter-spacing:-0.025em;color:var(--cs-warn);}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Editorial Ledger",
+    "overview": "ClearSpend is set like the money pages of a good newspaper: warm ivory paper, deep forest ink, a serif for the figures that matter, and a quiet grotesk for everything you work with. Each screen leads with one figure in Literata, follows it with the evidence, and closes true totals the way an accountant does, with a double rule. The world was pinned by the owner's brief (\"Editorial Fintech\") and every value below is taken from the shipped build.\n\nDensity is that of an operating tool. Sections mostly sit directly on the page, opened by a rule, with no box. Boxes are kept for working lists and forms (paper cards), supporting material (sage panels) and a single featured block per screen (forest). The deep forest shell rail frames the app on desktop. Citrus lime is a highlight mark only: the selected item on forest, the featured figure, the one primary action on a forest ground.\n\nHonesty is drawn into the visual language. Estimates are hatched and say \"≈ … estimate\". Sample records carry a dashed \"Sample\" tag that reads as \"not real\" without colour. Red appears only for a real overspend or an error. No money figure ever animates; amounts always render their final value.",
+    "keyCharacteristics": [
+      "Warm ivory canvas, forest ink and shell, sage secondary panels, refined green actions, lime highlight.",
+      "Literata (variable, optical sizing) for headings and lead figures; Hanken Grotesk for UI and data; tabular lining numerals on every amount.",
+      "Hairline rules instead of card borders; the accounting double rule closes true totals.",
+      "One forest featured block per screen.",
+      "State-only motion, 100–420ms deceleration curves, no overshoot, no animated money.",
+      "Light and dark themes share one role vocabulary; dark is a deep green night, not grey."
+    ],
+    "rules": [
+      {
+        "name": "The Red Means Over Rule",
+        "body": "Red marks only a real over-budget amount, an overdue bill, an error or a destructive action. Higher spending, a negative net and warnings are amber.",
+        "section": "colors"
+      },
+      {
+        "name": "The Lime Is a Mark Rule",
+        "body": "Lime is never a surface on ivory. It highlights on forest, marks the selected item, or carries the one primary action on a forest ground.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Raw Colour Rule",
+        "body": "Feature code reads colour only through the theme roles; no hex values live in components, so both themes stay complete.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Money Rule",
+        "body": "Every amount uses tabular lining numerals, in either face, so columns of money align.",
+        "section": "typography"
+      },
+      {
+        "name": "The Serif Is for Figures Rule",
+        "body": "Literata sets headings and lead figures only; buttons, fields, nav and data rows are Hanken Grotesk.",
+        "section": "typography"
+      },
+      {
+        "name": "The Paper on Paper Rule",
+        "body": "Sections that belong to the page sit on it, opened by a rule; only working lists and forms get a paper card, and sage panels carry no shadow or stroke.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** lead each screen with one Literata figure (560 weight, tabular) and follow it with the evidence.",
+      "**Do** choose the panel by role: plain and ruled for page sections, paper card for working lists and forms, sage for supporting material, forest for one featured block per screen.",
+      "**Do** close true totals with the 3px ink double rule, and only true totals.",
+      "**Do** hatch every estimate and word it \"≈ … estimate\"; mark every sample record with the dashed \"Sample\" tag.",
+      "**Do** write out every figure a chart shows in text; charts and the runway are decorative to assistive tech.",
+      "**Do** use amber for higher spending, a negative net and warnings; keep red for a real overspend, overdue, error or destructive action.",
+      "**Do** keep amounts in tabular lining numerals everywhere.",
+      "**Do** keep touch targets at 44px on phones and open dialogs as bottom sheets below 640px.",
+      "**Do** read colour only through the theme roles so light and dark stay complete.",
+      "**Do** keep motion to state and feedback with the ease-out curve, and give every motion a reduced-motion path."
+    ],
+    "donts": [
+      "**Don't** animate a money figure: no count-ups, tickers or rolling digits.",
+      "**Don't** add eyebrows or kickers (small uppercase tracked labels above headings); labels are sentence case at 12px.",
+      "**Don't** use coloured side borders thicker than 1px as a card or alert accent.",
+      "**Don't** use red for spending that merely rose or for a negative net cash flow.",
+      "**Don't** put more than one forest featured block on a screen, or use lime as a surface on ivory.",
+      "**Don't** wrap every section in an identical white card or build a strip of equal metric tiles.",
+      "**Don't** draw an estimate solid or present it as a balance.",
+      "**Don't** use Literata for buttons, fields, nav or data rows.",
+      "**Don't** use bounce, spring or overshoot easing."
+    ]
+  }
+}

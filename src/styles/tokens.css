@@ -1,0 +1,131 @@
+/*
+ * ClearSpend design tokens: "Editorial Fintech".
+ * Warm ivory paper, deep forest ink and shell, sage for secondary surfaces, a refined green for
+ * actions, and citrus lime used only as a highlight mark. Every component reads colour through
+ * the Tailwind theme mapping in index.css; no raw colour values live in feature code.
+ *
+ * Contrast (WCAG 2.2, checked for both themes): ink-3 and every status colour ≥ 4.5:1 on canvas,
+ * paper and sage; lime on forest ≥ 8:1; chart bars and control borders ≥ 3:1 on canvas.
+ */
+:root {
+  /* Grounds */
+  --cs-canvas: #f4efe4; /* warm ivory page */
+  --cs-surface: #fbf8f1; /* paper: cards, inputs, dialogs */
+  --cs-subtle: #ece6d8; /* hover wash on ivory */
+  --cs-sage: #e4e9da; /* secondary panels */
+  --cs-sage-strong: #d3dcc6;
+  --cs-sunken: #e9e3d5; /* tracks, wells */
+  --cs-line: #ddd5c3; /* warm hairline */
+  --cs-line-strong: #c5bba5;
+  --cs-control: #8e8371; /* input and checkbox borders (3:1) */
+
+  /* Ink */
+  --cs-ink: #15261c;
+  --cs-ink-2: #46544a;
+  --cs-ink-3: #5c685e;
+
+  /* Shell */
+  --cs-forest: #13321f;
+  --cs-forest-2: #1c4430;
+  --cs-forest-line: #2b5440;
+  --cs-on-forest: #eef0e4;
+  --cs-on-forest-2: #b4c4b2;
+
+  /* Action and highlight */
+  --cs-accent: #1d6a45;
+  --cs-accent-strong: #14532f;
+  --cs-accent-soft: #dceadc;
+  --cs-on-accent: #ffffff;
+  --cs-lime: #d4eb65;
+  --cs-lime-strong: #c3df3f;
+  --cs-lime-soft: #edf5c8;
+  --cs-on-lime: #13321f;
+
+  /* Status: muted, never alarming */
+  --cs-warn: #8a5210;
+  --cs-warn-soft: #f3e4cc;
+  --cs-danger: #a23a2b;
+  --cs-danger-soft: #f5dfd8;
+  --cs-info: #335980;
+  --cs-info-soft: #dfe7ef;
+  --cs-focus: #1f62b0;
+
+  /* Data */
+  --cs-bar: #76896b; /* chart columns (3.3:1 on canvas) */
+  --cs-bar-selected: #13321f;
+  --cs-uncategorized: #8a8f88;
+  --cs-hatch: color-mix(in srgb, var(--cs-ink-3) 38%, transparent);
+  /* Select chevron (drawn in ink-3). */
+  --cs-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235C685E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  /* Disclosure chevron, used as a mask so it takes the text colour. */
+  --cs-chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  /* Depth: offset + soft blur, warm-tinted */
+  --cs-shadow: 0 1px 2px rgb(60 48 24 / 0.06), 0 1px 1px rgb(60 48 24 / 0.04);
+  --cs-shadow-raised: 0 2px 4px rgb(60 48 24 / 0.05), 0 8px 24px -12px rgb(60 48 24 / 0.18);
+  --cs-shadow-pop: 0 24px 60px -18px rgb(19 50 31 / 0.35), 0 4px 12px rgb(60 48 24 / 0.08);
+  --cs-backdrop: rgb(19 30 23 / 0.42);
+
+  /* Motion: deceleration on arrival, no overshoot (this is money). */
+  --cs-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --cs-ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --cs-dur-press: 100ms;
+  --cs-dur-quick: 160ms;
+  --cs-dur-state: 240ms;
+  --cs-dur-data: 420ms;
+
+  color-scheme: light;
+}
+
+:root.dark {
+  --cs-canvas: #0e1611;
+  --cs-surface: #151f19;
+  --cs-subtle: #1b261f;
+  --cs-sage: #1b2920;
+  --cs-sage-strong: #243529;
+  --cs-sunken: #0a100c;
+  --cs-line: #25322a;
+  --cs-line-strong: #3a4a3f;
+  --cs-control: #647866;
+
+  --cs-ink: #eceee3;
+  --cs-ink-2: #b6bfb2;
+  --cs-ink-3: #929d90;
+
+  --cs-forest: #0b140f;
+  --cs-forest-2: #1e3b2a; /* featured panels in dark: greener than the card surface */
+  --cs-forest-line: #31533e;
+  --cs-on-forest: #eceee3;
+  --cs-on-forest-2: #a7b5a5;
+
+  --cs-accent: #7fcc9c;
+  --cs-accent-strong: #a3ddb8;
+  --cs-accent-soft: #1c3526;
+  --cs-on-accent: #0b1a11;
+  --cs-lime: #d4eb65;
+  --cs-lime-strong: #e1f28a;
+  --cs-lime-soft: #2a3315;
+  --cs-on-lime: #10200f;
+
+  --cs-warn: #e3a862;
+  --cs-warn-soft: #3a2b17;
+  --cs-danger: #ef907e;
+  --cs-danger-soft: #3e211b;
+  --cs-info: #93b4de;
+  --cs-info-soft: #1c2836;
+  --cs-focus: #7db2ee;
+
+  --cs-bar: #62775f;
+  --cs-bar-selected: #d4eb65;
+  --cs-uncategorized: #7d847c;
+  /* Select chevron (drawn in ink-3). */
+  --cs-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23929D90' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  --cs-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  --cs-shadow-raised: 0 2px 4px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  --cs-shadow-pop: 0 24px 60px -18px rgb(0 0 0 / 0.7), 0 4px 12px rgb(0 0 0 / 0.35);
+  --cs-backdrop: rgb(3 7 5 / 0.62);
+
+  color-scheme: dark;
+}

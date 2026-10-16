@@ -1,0 +1,26 @@
+node_modules
+dist
+coverage
+*.local
+.vite
+.DS_Store
+Thumbs.db
+*.log
+
+# Local Claude Code settings (personal hooks) and the third-party design tooling installed into
+# .claude/ for the redesign. Reinstall the tooling with the commands in README.md.
+.claude/settings.local.json
+.claude/skills/
+.claude/agents/
+
+# Impeccable: generated review screenshots and machine-specific state (DESIGN.md, PRODUCT.md,
+# .impeccable/design.json and .impeccable/surfaces/ are kept: they are the design record).
+.impeccable/review/
+.impeccable/hook.cache.json
+.impeccable/config.local.json
+.impeccable/live/
+
+# Supabase connection settings: copy .env.example to .env.local and fill it in.
+.env
+.env.*
+!.env.example
