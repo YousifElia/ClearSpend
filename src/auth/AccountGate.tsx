@@ -16,6 +16,7 @@ import { userMessage } from '../data/errors';
 import { downloadText, timestampForFilename } from '../lib/download';
 import { bindToAccount, getMeta, syncOnce, type LocalSummary } from '../sync/engine';
 import { exclusive } from '../sync/lock';
+import { BankAutoRefresh } from '../sync/BankAutoRefresh';
 import { describeSyncError, SyncProvider } from '../sync/SyncProvider';
 import type { AccountUser } from './account';
 import { useAccount } from './AccountProvider';
@@ -163,6 +164,7 @@ function DeviceLink({ user, children }: { user: AccountUser; children: ReactNode
   if (phase.kind === 'ready') {
     return (
       <SyncProvider db={db} remote={remote} userId={user.id} email={user.email}>
+        <BankAutoRefresh />
         {children}
       </SyncProvider>
     );

@@ -8,19 +8,9 @@ import { describedBy, Field, Input } from '../../components/ui/Field';
 import { Panel } from '../../components/ui/Primitives';
 import { useToast } from '../../components/ui/Toast';
 import { useData } from '../../hooks/useData';
+import { relativeTime } from '../../lib/relativeTime';
 import { syncLabel } from '../../sync/SyncIndicator';
 import { useSync } from '../../sync/SyncProvider';
-
-function relativeTime(iso: string, locale: string, now: number): string {
-  const seconds = Math.round((Date.parse(iso) - now) / 1000);
-  if (Math.abs(seconds) < 45) return 'just now';
-  const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
-  const minutes = Math.round(seconds / 60);
-  if (Math.abs(minutes) < 60) return format.format(minutes, 'minute');
-  const hours = Math.round(minutes / 60);
-  if (Math.abs(hours) < 24) return format.format(hours, 'hour');
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-}
 
 function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const account = useOptionalAccount();

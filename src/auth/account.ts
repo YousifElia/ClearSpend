@@ -29,10 +29,55 @@ export interface AccountService {
   signIn(email: string, password: string): Promise<AccountUser>;
   /** Ends the session on this device only; other devices stay signed in. */
   signOut(): Promise<void>;
+  /** Sign-in methods the server has turned on, besides email and password. */
+  providers(): Promise<{ google: boolean }>;
+  /** Leaves the page for Google's sign-in, which returns to ClearSpend signed in. */
+  signInWithGoogle(): Promise<void>;
   resendConfirmation(email: string): Promise<void>;
   sendPasswordReset(email: string): Promise<void>;
   updatePassword(password: string): Promise<void>;
   remote(userId: string): SyncRemote;
+  /** Bank connections through Plaid, run by the server's `plaid` function. */
+  bank(): BankService;
+}
+
+export interface BankConnection {
+  itemId: string;
+  institutionName: string | null;
+  /** `login_required`: the bank needs the person to sign in again (Reconnect). */
+  status: 'ok' | 'login_required' | 'error';
+  connectedAt: string;
+  lastRefreshedAt: string | null;
+}
+
+export interface BankStatus {
+  /** False when the server has no Plaid keys. */
+  configured: boolean;
+  /** `sandbox`: Plaid's test banks only. */
+  environment: 'sandbox' | 'production';
+  items: BankConnection[];
+}
+
+export interface BankService {
+  status(): Promise<BankStatus>;
+  /** A token for Plaid Link; with an item, for signing in to that bank again. */
+  linkToken(itemId?: string): Promise<string>;
+  /** After Plaid Link succeeds: store the connection on the server and bring in its transactions. */
+  exchange(publicToken: string): Promise<{ institutionName: string | null; transactions: number }>;
+  refresh(itemId?: string): Promise<{ transactions: number; loginRequired: boolean }>;
+  disconnect(itemId: string): Promise<void>;
+}
+
+export type BankErrorKind = 'offline' | 'not-configured' | 'bank' | 'other';
+
+export class BankError extends Error {
+  constructor(
+    message: string,
+    readonly kind: BankErrorKind,
+  ) {
+    super(message);
+    this.name = 'BankError';
+  }
 }
 
 export type AccountErrorKind = 'offline' | 'credentials' | 'unconfirmed' | 'exists' | 'weak-password' | 'rate-limit' | 'other';

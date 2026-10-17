@@ -159,10 +159,61 @@ All test users and records are synthetic and are deleted afterwards. The local m
 | Sync engine scenarios | `npm test` | `npm test` | `test:integration:local` | not yet |
 | Sign-in, email links, sessions | `npm test` (fake account service) | — | `test:integration:local`, `test:e2e:local` | not yet |
 | Whole app across browser profiles | — | — | `test:e2e:local` | not yet |
+| Sign in with Google | `npm test` (button and flow) | — | redirect to Google checked with a placeholder client; a real Google login needs your OAuth client | not yet |
+| Bank connections (Plaid) | `npm test` (conversion rules, Settings panel with a fake bank) | `npm test` (token storage rules) | `test:db:local` (Vault), `test:integration:local` and `test:e2e:local` (function access rules; the Sandbox bank tests run once Sandbox keys are set) | not yet |
+| Installable app, offline start | — | — | `test:e2e:local` (`pwa` project: production build) | not yet |
 
-Real email delivery, a hosted project's settings and rate limits, and production hosting haven't been tested.
+Real email delivery, a hosted project's settings and rate limits, real banks, and production hosting haven't been tested.
 
 **Troubleshooting Docker Desktop on Windows:** if it quits at start-up with "remove `…\Docker\run\dockerInference`: The file cannot be accessed by the system" (or the same error for `docker-secrets-engine\engine.sock`), a socket file left by an earlier run can't be removed by Windows. Quit Docker Desktop and delete that file from WSL, for example `wsl --exec rm -f /mnt/c/Users/<you>/AppData/Local/Docker/run/dockerInference`, then start Docker Desktop again.
+
+## Sign in with Google
+
+Optional, on top of email and password. The "Continue with Google" button only appears when the server has Google turned on. If someone signs in with Google using the same address as an existing email account, Supabase links both to the same account.
+
+1. In Google Cloud (Google Auth Platform → Clients), create an OAuth client of type **Web application**. Add the authorized redirect URI `http://127.0.0.1:54321/auth/v1/callback` for the local stack, or `https://<your-project-ref>.supabase.co/auth/v1/callback` for a hosted project.
+2. **Local stack:** copy [`supabase/.env.example`](supabase/.env.example) to `supabase/.env` (git-ignored), fill in the client ID and secret, set `enabled = true` under `[auth.external.google]` in `supabase/config.toml`, then `npm run supabase:stop` and `npm run supabase:start`.
+3. **Hosted project:** Authentication → Sign In / Providers → Google: paste the client ID and secret.
+
+The App Store requires an equivalent privacy-focused option (such as Sign in with Apple) when an app offers Google sign-in; that only matters for a native App Store app, not the installable web app.
+
+## Bank connections (Plaid)
+
+Optional, and only with accounts turned on. ClearSpend uses [Plaid](https://plaid.com) to bring bank transactions in automatically; CSV import keeps working either way.
+
+**How it works:** you pick your bank and sign in to it in Plaid's own window, so ClearSpend never sees your bank password. Plaid gives the server an access token for that bank, which the `plaid` Edge Function ([`supabase/functions/plaid`](supabase/functions/plaid/index.ts)) stores **encrypted in Supabase Vault**, referenced from a `private` schema that the REST API doesn't expose and the app's users have no access to ([migration](supabase/migrations/20261016120000_plaid_items.sql), [checks](supabase/security-tests/plaid_security.sql)). The function writes the bank's transactions into your own synced records, so they reach every device through the normal sync. Connections refresh when ClearSpend opens (at most every 6 hours) and when you choose **Refresh**; **Disconnect** revokes the token at Plaid and deletes it.
+
+**Conversion rules** ([`plaidMapping.ts`](supabase/functions/_shared/plaidMapping.ts)):
+
+- Money out becomes an expense in the closest default category; paycheques and interest become income; money back from a merchant becomes a refund.
+- Transfers between your own accounts and credit-card payments are kept but **excluded** from reports, because they can't be paired reliably.
+- Pending transactions wait until they post.
+- The bank owns the amount and date; your changes to category, description, notes and "excluded" are kept when the bank updates a transaction, and a transaction you deleted stays deleted.
+- Each bank account becomes a ClearSpend account whose tracked balance matches the bank's reported balance at each refresh, until you edit that account yourself.
+- If a bank updates a transaction while you have an unsynced edit to it, the bank's update wins.
+
+**Try it with Plaid's test banks (free):**
+
+1. Create a Plaid account at [dashboard.plaid.com](https://dashboard.plaid.com) and copy your **Sandbox** client ID and secret (Developers → Keys).
+2. Copy [`supabase/functions/.env.example`](supabase/functions/.env.example) to `supabase/functions/.env` (git-ignored), fill them in, then `npm run supabase:stop` and `npm run supabase:start`.
+3. In the local app (`npm run dev:local-supabase`), go to Settings → Bank connections → **Connect a bank**, pick a test bank such as "First Platypus Bank", and sign in with `user_good` / `pass_good`.
+4. `npm run test:integration:local` now also runs the Sandbox tests: linking a test bank, its transactions arriving on a device, another user being unable to touch the connection, safe repeated refreshes, and disconnecting.
+
+**Real banks:** Plaid's free **Trial plan** (new US and Canadian Plaid teams created on or after April 15, 2026) allows **10 Production Items**. An Item is one bank login, not one person, and disconnecting one doesn't free its slot. Apply from the Plaid dashboard; once approved, use the production keys with `PLAID_ENV=production`. Many banks sign in through their own website (OAuth): set `PLAID_REDIRECT_URI` to your app's `https://…/settings` address and register it in the Plaid dashboard. For a hosted project, deploy the function with `npx supabase functions deploy plaid` and set the same values with `npx supabase secrets set`.
+
+**Not built yet:** Plaid webhooks (refreshes happen on open, every few hours and on demand), investment and loan details, and splitting a bank transaction.
+
+## Install on your phone
+
+ClearSpend is an installable web app (PWA): a production build has an app manifest, icons, and a service worker that keeps the app itself available offline. Your records were always offline-capable; they live in the browser's database.
+
+1. **Host it at an https address.** Any static host works, for example Cloudflare Pages or Netlify (both have free plans): build command `npm run build`, output folder `dist`. [`public/_redirects`](public/_redirects) makes every route serve the app. For accounts, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the host's build settings, and add the address to the hosted Supabase project's redirect URLs. The phone can't use the local Supabase stack on your computer.
+2. **iPhone:** open the address in Safari → Share → **Add to Home Screen**. **Android:** open it in Chrome → menu → **Install app**.
+3. It opens full-screen like an app, starts without a connection once it has been opened online, and shows "A new version of ClearSpend is ready" after an update.
+
+Each address keeps its own data: the installed app starts empty unless you sign in (with accounts) or restore a backup.
+
+**App Store and TestFlight instead?** Possible later by wrapping the app with Capacitor, but it needs the Apple Developer Program ($99 US a year), a Mac or a paid cloud Mac build service (Xcode and the iPhone simulator don't run on Windows), Sign in with Apple alongside Google, account deletion inside the app, and Apple's review, which can reject apps that mostly wrap a website.
 
 ## Project layout
 
@@ -172,8 +223,8 @@ src/domain/     Pure financial logic: money, dates, summaries, budgets, recurrin
 src/data/       Persistence (Dexie/IndexedDB) and the data-access functions screens call.
 src/sync/       Optional sync: change tracking, push/pull engine, Supabase adapter, status.
 src/auth/       Optional accounts: sign-in screens, session, linking a device to an account.
-supabase/       Local stack configuration (config.toml), database migrations, and their security tests
-                (security-tests/).
+supabase/       Local stack configuration (config.toml), database migrations, their security tests
+                (security-tests/), and the `plaid` Edge Function (functions/).
 src/integration/ Tests against the local Supabase stack (Node).
 e2e/            Browser tests against the local Supabase stack (Playwright).
 scripts/        Local Supabase helpers (settings file, database security tests).
@@ -224,16 +275,16 @@ On first run you can load six months of sample data. Every sample record is labe
 - Budgets don't roll unused amounts over to the next month.
 - Transfers can't be imported from CSV; use a JSON backup for them.
 - No notifications. Alerts appear only inside the app.
-- **No bank connection.** Transactions come only from manual entry or CSV files you download from your bank yourself.
-- **Sync is optional and new.** Without a Supabase project, data stays in one browser on one device. With one, sync uses last-write-wins per record (no field-level merging) and isn't instant: changes reach other devices within about a minute.
-- **Not a production service.** ClearSpend hasn't had a security audit, isn't hosted at a public address, and has no account deletion inside the app (delete a user in the Supabase dashboard; their records go with them).
-- **Testing is incomplete in real browsers.** The automated suite (unit, data-layer and UI integration tests) runs in jsdom, not a real browser, and there is no Playwright-style real-browser test suite yet. Scripted checks in desktop Chrome have covered first run, navigation, adding and removing sample data, persistence after a reload, backup and restore, CSV export and re-import, and Home/Budgets totals against the stored records, at 1440px and a 390px phone viewport, in light and dark themes. **Not yet tested:** Safari, Firefox, real phones and tablets, screen readers, and automated accessibility scanning (such as axe). Accessibility so far rests on semantic roles and labels exercised by the tests, visible keyboard focus, colour contrast calculated for the theme colours, and reduced-motion support.
+- **Bank connections are optional and new.** They need accounts and Plaid keys on the server; so far they've only been exercised with Plaid's Sandbox rules and a fake bank, not real banks (see [Bank connections](#bank-connections-plaid)). Without them, transactions come from manual entry or CSV files you download yourself.
+- **Sync is optional and new.** Without a Supabase project, data stays in one browser on one device. With one, the newer edit wins per record (no field-level merging), and sync isn't instant: changes reach other devices within about a minute.
+- **Not a production service.** ClearSpend hasn't had a security audit, isn't hosted at a public address yet, and has no account deletion inside the app (delete a user in the Supabase dashboard; their records and bank connections go with them, though a Plaid Item should be disconnected first so Plaid revokes it).
+- **Testing is incomplete in real browsers.** The main suite runs in jsdom; the Playwright suite (`npm run test:e2e:local`) runs the app in desktop Chrome against the local Supabase stack. Scripted checks in desktop Chrome have covered first run, navigation, adding and removing sample data, persistence after a reload, backup and restore, CSV export and re-import, and Home/Budgets totals against the stored records, at 1440px and a 390px phone viewport, in light and dark themes. **Not yet tested:** Safari, Firefox, real phones and tablets, screen readers, and automated accessibility scanning (such as axe). Accessibility so far rests on semantic roles and labels exercised by the tests, visible keyboard focus, colour contrast calculated for the theme colours, and reduced-motion support.
 - Card-payment and transfer detection in CSV imports uses description patterns (e.g. “PAYMENT – THANK YOU”), so unusual bank wording may need manual unticking.
 - Refunds can't be split across several categories.
 
 ## Features that would need external services
 
-- **Bank connections:** not implemented, and the app says so. A real connection needs a banking data provider, credentials and a secure server. The insight engine and data layer are separated so a provider could be added later.
+- **Bank connections:** optional, through Plaid and a Supabase Edge Function (see [Bank connections](#bank-connections-plaid)).
 - **AI-powered insights:** not used. Insights come from documented rules (`src/domain/insights`). An AI provider could implement the same `InsightProvider` interface, provided it is clearly labelled as AI.
 - **Cloud sync:** optional, through Supabase (see [Accounts and sync](#accounts-and-sync)).
 

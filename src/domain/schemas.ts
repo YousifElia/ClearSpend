@@ -57,7 +57,7 @@ export const transactionRecordSchema = z.object({
   notes: z.string().max(5000),
   excluded: z.boolean(),
   isDemo: z.boolean(),
-  source: z.enum(['manual', 'import', 'recurring', 'goal', 'demo']),
+  source: z.enum(['manual', 'import', 'recurring', 'goal', 'demo', 'bank']),
   importBatchId: nullableId,
   importFingerprint: z.string().max(1000).nullable(),
   recurringId: nullableId,

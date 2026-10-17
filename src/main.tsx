@@ -8,6 +8,8 @@ import { createSupabaseAccount } from './auth/supabaseAccount';
 import { db } from './data/db';
 import { ensureDefaults } from './data/setup';
 import { readSupabaseConfig } from './sync/supabaseClient';
+import { registerSW } from 'virtual:pwa-register';
+import { announceUpdate } from './pwa';
 
 const container = document.getElementById('root')!;
 const root = createRoot(container);
@@ -42,3 +44,13 @@ const account = supabase ? createSupabaseAccount(supabase) : null;
     console.error('ClearSpend storage unavailable', error instanceof Error ? error.name : 'unknown');
     root.render(<StorageError />);
   });
+
+// Installed app: keep the app itself available offline, and offer a reload when a new version is ready.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const update = registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      announceUpdate(() => void update(true));
+    },
+  });
+}

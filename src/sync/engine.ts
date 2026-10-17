@@ -281,11 +281,14 @@ export async function hasOwnContent(db: ClearSpendDB): Promise<boolean> {
   return ownTotal(await summarizeLocal(db)) > 0;
 }
 
-/** Remove this device's copy (records, queue and account link) without syncing the removal. */
-export async function clearLocalCopy(db: ClearSpendDB): Promise<void> {
+/**
+ * Remove this device's copy (records, queue and account link) without syncing the removal. With an
+ * owner, the device is linked to that account in the same transaction, so it's never briefly unlinked.
+ */
+export async function clearLocalCopy(db: ClearSpendDB, owner?: { id: string; email: string | null }): Promise<void> {
   await withoutTracking(db, ALL_SYNC_TABLES, async () => {
     for (const name of [...SYNCED_TABLES, OUTBOX_TABLE]) await db.table(name).clear();
-    await db.syncMeta.put({ ...EMPTY_META });
+    await db.syncMeta.put({ ...EMPTY_META, ownerUserId: owner?.id ?? null, ownerEmail: owner?.email ?? null });
   });
 }
 
@@ -335,8 +338,7 @@ export async function bindToAccount(
   if (meta.ownerUserId) {
     const pending = await unsyncedCount(db);
     if (pending > 0 && !options.discardOtherAccount) return { kind: 'other-account', pending };
-    await clearLocalCopy(db);
-    await setMeta(db, { ownerUserId: user.id, ownerEmail: user.email });
+    await clearLocalCopy(db, user);
     return { kind: 'fresh' };
   }
 
@@ -344,8 +346,7 @@ export async function bindToAccount(
   if (ownTotal(summary) === 0) {
     // Only defaults or sample data: start clean, so the account's settings and categories arrive
     // intact on the first sync.
-    await clearLocalCopy(db);
-    await setMeta(db, { ownerUserId: user.id, ownerEmail: user.email });
+    await clearLocalCopy(db, user);
     return { kind: 'fresh' };
   }
   if (!options.uploadLocal) return { kind: 'needs-consent', summary };

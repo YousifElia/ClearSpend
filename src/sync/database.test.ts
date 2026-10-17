@@ -5,6 +5,7 @@
  * the hosted Supabase project.
  */
 import { describe, expect, it } from 'vitest';
+import plaidSecurityTests from '../../supabase/security-tests/plaid_security.sql?raw';
 import securityTests from '../../supabase/security-tests/records_security.sql?raw';
 import { createSupabaseLikeDb, MIGRATIONS } from '../test/pgliteSupabase';
 
@@ -33,6 +34,16 @@ describe('public.records security (real Postgres)', () => {
   it('passes every check in supabase/security-tests/records_security.sql and leaves nothing behind', async () => {
     expect(MIGRATIONS.length).toBeGreaterThan(0);
     expect(await runSecurityTests(MIGRATIONS)).toEqual({ passed: true, leftBehind: 0 });
+  }, 30_000);
+
+  it('keeps Plaid access tokens out of reach of every API role (supabase/security-tests/plaid_security.sql)', async () => {
+    const pg = await createSupabaseLikeDb(MIGRATIONS);
+    try {
+      const rows = (await pg.exec(plaidSecurityTests)).flatMap((r) => r.rows) as Array<{ result?: string }>;
+      expect(rows.some((r) => r.result === 'plaid security tests passed')).toBe(true);
+    } finally {
+      await pg.close();
+    }
   }, 30_000);
 
   describe('notices a weakened migration', () => {

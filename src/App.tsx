@@ -4,6 +4,7 @@ import type { AccountService } from './auth/account';
 import { AccountGate } from './auth/AccountGate';
 import { AccountProvider } from './auth/AccountProvider';
 import { AppShell } from './components/layout/AppShell';
+import { UpdateBanner } from './components/layout/UpdateBanner';
 import { ToastProvider } from './components/ui/Toast';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { Welcome } from './features/onboarding/Welcome';
@@ -98,6 +99,7 @@ export function App({ account = null }: { account?: AccountService | null }) {
       ) : (
         app
       )}
+      <UpdateBanner />
     </ToastProvider>
   );
 }

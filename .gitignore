@@ -28,3 +28,4 @@ Thumbs.db
 # Playwright output
 test-results/
 playwright-report/
+dist-pwa-test/

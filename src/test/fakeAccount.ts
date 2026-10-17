@@ -1,11 +1,82 @@
 /** An account backend for UI tests: users, email confirmation and sessions, syncing through FakeSyncServer. */
-import { AccountError, type AccountEvent, type AccountService, type AccountUser, type RestoredSession } from '../auth/account';
+import { AccountError, BankError, type AccountEvent, type AccountService, type AccountUser, type BankConnection, type BankService, type BankStatus, type RestoredSession } from '../auth/account';
+import { makeTx } from './factories';
 import { SyncError } from '../sync/remote';
 import type { FakeSyncServer } from './fakeSyncServer';
 
 interface FakeUser extends AccountUser {
   password: string;
   confirmed: boolean;
+}
+
+/**
+ * Bank connections for UI tests. Connecting puts synthetic bank transactions on the fake server under
+ * the signed-in user, so the app receives them through its normal sync, as with the real `plaid` function.
+ */
+export class FakeBank implements BankService {
+  configured = true;
+  environment: BankStatus['environment'] = 'sandbox';
+  items: BankConnection[] = [];
+  calls: string[] = [];
+  /** The next call fails with this error. */
+  failNext: BankError | null = null;
+
+  constructor(private readonly account: FakeAccount) {}
+
+  private check(): void {
+    const failure = this.failNext;
+    this.failNext = null;
+    if (failure) throw failure;
+    if (!this.configured) throw new BankError('Bank connections aren’t set up on this ClearSpend server yet.', 'not-configured');
+  }
+
+  async status(): Promise<BankStatus> {
+    this.calls.push('status');
+    return { configured: this.configured, environment: this.environment, items: this.items.map((i) => ({ ...i })) };
+  }
+
+  async linkToken(itemId?: string) {
+    this.check();
+    this.calls.push(`linkToken:${itemId ?? 'new'}`);
+    return 'link-sandbox-fake';
+  }
+
+  async exchange(publicToken: string) {
+    this.check();
+    this.calls.push(`exchange:${publicToken}`);
+    const userId = this.account.session?.id;
+    if (!userId) throw new BankError('Sign in again to connect a bank.', 'other');
+    const now = new Date().toISOString();
+    const n = this.items.length + 1;
+    this.items.push({ itemId: `item-${n}`, institutionName: 'Synthetic Credit Union', status: 'ok', connectedAt: now, lastRefreshedAt: now });
+    const accountId = `plaid-acct-fake-${n}`;
+    const account = { id: accountId, name: 'Synthetic Credit Union Chequing ••0000', type: 'checking', openingBalanceMinor: 0, archived: false, isDemo: false, createdAt: now, updatedAt: now };
+    const rows = [
+      makeTx({ id: `plaid-tx-fake-${n}-1`, type: 'expense', amountMinor: 1234, date: '2026-10-09', description: 'Synthetic Grocer', categoryId: 'cat-groceries', accountId, source: 'bank' }),
+      makeTx({ id: `plaid-tx-fake-${n}-2`, type: 'income', amountMinor: 250000, date: '2026-10-01', description: 'Synthetic Payroll', categoryId: 'cat-employment', accountId, source: 'bank' }),
+    ];
+    await this.account.server.remoteFor(userId).push([
+      { table_name: 'accounts', record_id: accountId, data: account, deleted: false, edited_at: now },
+      ...rows.map((t) => ({ table_name: 'transactions' as const, record_id: t.id, data: t as unknown as Record<string, unknown>, deleted: false, edited_at: now })),
+    ]);
+    return { institutionName: 'Synthetic Credit Union', transactions: rows.length };
+  }
+
+  async refresh(itemId?: string) {
+    this.check();
+    this.calls.push(`refresh:${itemId ?? 'all'}`);
+    const now = new Date().toISOString();
+    // Like the server: only the refreshed connections are reported on.
+    const refreshed = this.items.filter((i) => !itemId || i.itemId === itemId);
+    for (const item of refreshed) if (item.status === 'ok') item.lastRefreshedAt = now;
+    return { transactions: 0, loginRequired: refreshed.some((i) => i.status === 'login_required') };
+  }
+
+  async disconnect(itemId: string) {
+    this.check();
+    this.calls.push(`disconnect:${itemId}`);
+    this.items = this.items.filter((i) => i.itemId !== itemId);
+  }
 }
 
 export class FakeAccount implements AccountService {
@@ -18,9 +89,16 @@ export class FakeAccount implements AccountService {
   sessionEnded = false;
   /** Simulate an expired session whose refresh keeps retrying without a connection: restore never settles. */
   restoreHangs = false;
+  /** Whether the server has Google sign-in turned on. */
+  googleEnabled = false;
   calls: string[] = [];
+  readonly fakeBank: FakeBank = new FakeBank(this);
 
   constructor(readonly server: FakeSyncServer) {}
+
+  bank(): BankService {
+    return this.fakeBank;
+  }
 
   addUser(email: string, password: string, confirmed = true): AccountUser {
     const user = { id: `user-${this.users.size + 1}`, email, password, confirmed };
@@ -68,6 +146,14 @@ export class FakeAccount implements AccountService {
     this.calls.push('signOut');
     this.session = null;
     this.emit({ type: 'signed-out' });
+  }
+
+  async providers() {
+    return { google: this.googleEnabled };
+  }
+
+  async signInWithGoogle() {
+    this.calls.push('signInWithGoogle');
   }
 
   async resendConfirmation() {

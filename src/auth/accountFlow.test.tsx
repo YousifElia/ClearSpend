@@ -98,6 +98,23 @@ describe('with accounts turned on', () => {
     expect(await server.liveIds(sam, 'accounts')).toHaveLength(1);
   }, 20_000);
 
+  it('offers Continue with Google only when the server has it turned on', async () => {
+    const { unmount } = render(<App account={account} />);
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).not.toBeInTheDocument();
+    unmount();
+
+    account.googleEnabled = true;
+    const user = renderApp();
+    await user.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+    expect(account.calls).toContain('signInWithGoogle');
+    await user.click(screen.getByRole('button', { name: 'Create an account' }));
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.click(screen.getByRole('button', { name: 'Forgot your password?' }));
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).not.toBeInTheDocument();
+  });
+
   it('explains a wrong password or an unconfirmed email without signing in', async () => {
     account.addUser('kai@example.test', 'correct horse battery');
     account.addUser('new@example.test', 'not confirmed yet', false);

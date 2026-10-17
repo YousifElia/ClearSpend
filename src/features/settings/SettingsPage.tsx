@@ -1,4 +1,4 @@
-import { Landmark, Lock, ShieldCheck, Sparkle, Trash2 } from 'lucide-react';
+import { Lock, ShieldCheck, Sparkle, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/Dialog';
@@ -19,6 +19,7 @@ import { useData } from '../../hooks/useData';
 import { useSync } from '../../sync/SyncProvider';
 import { AccountsSection } from './AccountsSection';
 import { AccountSyncSection } from './AccountSyncSection';
+import { BankSection } from './BankSection';
 import { CategoriesSection } from './CategoriesSection';
 import { DataSection } from './DataSection';
 
@@ -231,7 +232,8 @@ export function SettingsPage() {
                   <p>
                     <strong className="font-semibold text-ink">Where your data lives.</strong> {BRAND.name} keeps a working copy of your records in this browser’s local database (IndexedDB) and syncs
                     them to your account on {BRAND.name}’s server (Supabase), so they’re the same on every device you sign in to. Access rules on the server limit each account to its own records.
-                    Sample data never leaves this device. There are no analytics or tracking scripts, and fonts are bundled with the app.
+                    Sample data never leaves this device. If you connect a bank, the server reads your transactions through Plaid; you sign in to your bank in Plaid’s window, so
+                    {BRAND.name} never sees your bank password. There are no analytics or tracking scripts, and fonts are bundled with the app.
                   </p>
                   <p>
                     <strong className="font-semibold text-ink">Limitations to know.</strong> Your records are <em>not end-to-end encrypted</em>: they’re protected by your password and the server’s access
@@ -281,23 +283,7 @@ export function SettingsPage() {
             </div>
           </Panel>
 
-          <Panel
-            id="bank"
-            className="scroll-mt-20"
-            title={
-              <span className="flex items-center gap-2">
-                <Landmark className="size-4 text-ink-3" aria-hidden="true" /> Bank connections
-              </span>
-            }
-          >
-            <div className="grid gap-2 text-sm text-ink-2">
-              <p>
-                <strong className="font-semibold text-ink">Not available.</strong> {BRAND.name} doesn’t connect to banks, so it never sees your real balances or downloads transactions automatically. A genuine
-                connection needs a supported banking data provider, credentials and a secure server, none of which are configured.
-              </p>
-              <p>To bring in bank activity, export a CSV from your online banking and use Import. {BRAND.name} will never ask for your bank password.</p>
-            </div>
-          </Panel>
+          <BankSection />
 
           <Panel title="About">
             <dl className="grid gap-1 text-sm">

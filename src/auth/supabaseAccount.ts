@@ -1,7 +1,7 @@
 import type { AuthError, User } from '@supabase/supabase-js';
 import { createSupabaseRemote } from '../sync/remote';
 import { loadSupabase, type SupabaseConfig } from '../sync/supabaseClient';
-import { AccountError, type AccountService, type AccountUser } from './account';
+import { AccountError, BankError, type AccountService, type AccountUser, type BankService, type BankStatus } from './account';
 
 const toUser = (user: User): AccountUser => ({ id: user.id, email: user.email ?? null });
 
@@ -37,18 +37,66 @@ function toAccountError(error: AuthError | Error): AccountError {
   return new AccountError('Something went wrong on the server. Try again in a moment.', 'other');
 }
 
-/** Email links land on the app with their result in the address hash. Read it before Supabase clears it. */
-function readEmailLink(): { recovery: boolean; linkError: string | null } {
+/**
+ * Email links and Google sign-in land on the app with their result in the address hash. Read it
+ * before Supabase clears it.
+ */
+function readAuthRedirect(): { recovery: boolean; linkError: string | null } {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  const failed = params.get('error_code') ?? params.get('error');
+  const code = params.get('error_code');
+  const failed = code ?? params.get('error');
+  let linkError: string | null = null;
+  if (code === 'otp_expired' || /email link/i.test(params.get('error_description') ?? '')) {
+    linkError = 'That email link has expired or was already used. Request a new one below.';
+  } else if (failed) {
+    linkError = 'Signing in didn’t finish. If you cancelled, try again, or use your email and password.';
+  }
+  return { recovery: params.get('type') === 'recovery', linkError };
+}
+
+/** Calls the server's `plaid` function as the signed-in user, turning failures into plain messages. */
+async function callPlaid<T>(client: () => ReturnType<typeof loadSupabase>, body: Record<string, unknown>): Promise<T> {
+  let result: Awaited<ReturnType<Awaited<ReturnType<typeof loadSupabase>>['functions']['invoke']>>;
+  try {
+    result = await (await client()).functions.invoke('plaid', { body });
+  } catch {
+    throw new BankError('Can’t reach the ClearSpend server. Check your connection and try again.', 'offline');
+  }
+  const { data, error } = result;
+  if (!error) return data as T;
+  if (error.name === 'FunctionsFetchError' || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    throw new BankError('Can’t reach the ClearSpend server. Check your connection and try again.', 'offline');
+  }
+  const context = (error as { context?: Response }).context;
+  const payload = (await context?.json().catch(() => null)) as { error?: string; message?: string } | null;
+  if (payload?.error === 'not_configured') throw new BankError('Bank connections aren’t set up on this ClearSpend server yet.', 'not-configured');
+  if (payload?.error === 'plaid') throw new BankError(payload.message || 'The bank connection service returned an error. Try again in a moment.', 'bank');
+  throw new BankError('Something went wrong with the bank connection. Try again in a moment.', 'other');
+}
+
+function supabaseBank(client: () => ReturnType<typeof loadSupabase>): BankService {
   return {
-    recovery: params.get('type') === 'recovery',
-    linkError: failed ? 'That email link has expired or was already used. Request a new one below.' : null,
+    status: () => callPlaid<BankStatus>(client, { action: 'status' }),
+    linkToken: async (itemId) => (await callPlaid<{ linkToken: string }>(client, { action: 'link_token', itemId })).linkToken,
+    exchange: async (publicToken) => {
+      const result = await callPlaid<{ institutionName: string | null; transactions: number }>(client, { action: 'exchange', publicToken });
+      return { institutionName: result.institutionName, transactions: result.transactions };
+    },
+    refresh: async (itemId) => {
+      const result = await callPlaid<{ items: Array<{ status: string; transactions: number }> }>(client, { action: 'sync', itemId });
+      return {
+        transactions: result.items.reduce((sum, item) => sum + item.transactions, 0),
+        loginRequired: result.items.some((item) => item.status === 'login_required'),
+      };
+    },
+    disconnect: async (itemId) => {
+      await callPlaid(client, { action: 'remove', itemId });
+    },
   };
 }
 
 export function createSupabaseAccount(config: SupabaseConfig): AccountService {
-  const emailLink = readEmailLink();
+  const emailLink = readAuthRedirect();
   if (emailLink.linkError) window.history.replaceState(null, '', window.location.pathname + window.location.search);
   const client = () => loadSupabase(config);
   const redirectTo = () => `${window.location.origin}/`;
@@ -96,6 +144,23 @@ export function createSupabaseAccount(config: SupabaseConfig): AccountService {
       await (await client()).auth.signOut({ scope: 'local' });
     },
 
+    async providers() {
+      // Auth's public settings list the sign-in methods that are turned on.
+      try {
+        const res = await fetch(`${config.url}/auth/v1/settings`, { headers: { apikey: config.publishableKey } });
+        if (!res.ok) return { google: false };
+        const body = (await res.json()) as { external?: Record<string, boolean> };
+        return { google: body.external?.google === true };
+      } catch {
+        return { google: false };
+      }
+    },
+
+    async signInWithGoogle() {
+      const { error } = await (await client()).auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectTo() } });
+      if (error) throw toAccountError(error);
+    },
+
     async resendConfirmation(email) {
       const { error } = await (await client()).auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectTo() } });
       if (error) throw toAccountError(error);
@@ -112,5 +177,7 @@ export function createSupabaseAccount(config: SupabaseConfig): AccountService {
     },
 
     remote: (userId) => createSupabaseRemote(client, userId),
+
+    bank: () => supabaseBank(client),
   };
 }

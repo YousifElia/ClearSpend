@@ -20,7 +20,8 @@ export type MonthKey = string;
  * than counting as income.
  */
 export type TransactionType = 'income' | 'expense' | 'transfer' | 'refund';
-export type TransactionSource = 'manual' | 'import' | 'recurring' | 'goal' | 'demo';
+/** `bank`: imported from a connected bank through Plaid. */
+export type TransactionSource = 'manual' | 'import' | 'recurring' | 'goal' | 'demo' | 'bank';
 
 export interface Transaction {
   id: ID;

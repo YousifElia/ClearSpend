@@ -116,7 +116,7 @@ function Sidebar() {
           className="flex items-start gap-2.5 rounded-lg border border-forest-line p-3 text-[12px] leading-snug text-on-forest-2 transition-colors hover:bg-forest-2 hover:text-on-forest"
         >
           <Lock className="mt-0.5 size-3.5 shrink-0 text-lime" aria-hidden="true" />
-          {synced ? 'Synced to your account. Not end-to-end encrypted. No bank connection, no tracking.' : 'Your data is stored only in this browser. No bank connection, no tracking.'}
+          {synced ? 'Synced to your account. Not end-to-end encrypted. No tracking.' : 'Your data is stored only in this browser. No bank connection, no tracking.'}
         </Link>
       </div>
     </aside>

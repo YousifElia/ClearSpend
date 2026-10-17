@@ -89,7 +89,7 @@ export function Welcome() {
           <ul className="mt-10 max-w-lg divide-y divide-forest-line border-y border-forest-line text-[15px]">
             {[
               synced
-                ? { icon: Lock, title: 'Private to your account.', body: 'Synced to every device you sign in to, and not end-to-end encrypted. No bank login, no tracking.' }
+                ? { icon: Lock, title: 'Private to your account.', body: 'Synced to every device you sign in to, and not end-to-end encrypted. No tracking.' }
                 : { icon: Lock, title: 'Private by default.', body: 'Everything stays in this browser. No account, no bank login, no tracking.' },
               { icon: Lightbulb, title: 'Insights that explain.', body: 'Each one says what happened, why it matters and what you could do next.' },
               { icon: Database, title: 'Your data, portable.', body: 'Import bank CSVs, export any time, and keep backups you control.' },

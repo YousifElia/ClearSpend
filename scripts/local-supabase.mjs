@@ -2,12 +2,12 @@
 //
 //   node scripts/local-supabase.mjs env     Write .env.local-supabase.local for `npm run dev:local-supabase`:
 //                                           the local API URL and publishable key only.
-//   node scripts/local-supabase.mjs dbtest  Run supabase/security-tests/records_security.sql inside the
+//   node scripts/local-supabase.mjs dbtest  Run every supabase/security-tests/*_security.sql inside the
 //                                           local database container (rolled back; leaves nothing behind).
 //
 // The service-role key is never written to any file the app can read.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const DB_CONTAINER = 'supabase_db_clearspend';
 
@@ -39,17 +39,23 @@ function writeEnv() {
 }
 
 function dbTest() {
-  const sql = readFileSync('supabase/security-tests/records_security.sql', 'utf8');
-  // As `postgres`, the same role the SQL editor and MCP use on a hosted project.
-  const result = spawnSync('docker', ['exec', '-i', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A'], {
-    input: sql,
-    encoding: 'utf8',
-  });
-  process.stdout.write(result.stdout ?? '');
-  process.stderr.write(result.stderr ?? '');
-  if (result.status !== 0 || !result.stdout.includes('records security tests passed')) {
-    console.error('\nDatabase security tests FAILED on the local Supabase database.');
-    process.exit(1);
+  // Not local_supabase_shim.sql: that only stands in for Supabase on PGlite.
+  const files = readdirSync('supabase/security-tests').filter((f) => f.endsWith('_security.sql'));
+  for (const file of files) {
+    const sql = readFileSync(`supabase/security-tests/${file}`, 'utf8');
+    const expected = `${file.replace('_security.sql', '')} security tests passed`;
+    // As `postgres`, the same role the SQL editor and MCP use on a hosted project.
+    const result = spawnSync('docker', ['exec', '-i', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A'], {
+      input: sql,
+      encoding: 'utf8',
+    });
+    process.stderr.write(result.stderr ?? '');
+    if (result.status !== 0 || !result.stdout.includes(expected)) {
+      process.stdout.write(result.stdout ?? '');
+      console.error(`\n${file}: FAILED on the local Supabase database.`);
+      process.exit(1);
+    }
+    console.log(`${file}: passed`);
   }
   console.log('Database security tests passed on the local Supabase database.');
 }

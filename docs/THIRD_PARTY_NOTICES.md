@@ -28,5 +28,11 @@ These runtime dependencies are compiled into the minified bundle. The minifier s
 | `papaparse` | 5.7.0 | MIT |
 | `lucide-react` (icons; only the icons used are bundled) | 1.55.0 | ISC |
 | `@supabase/supabase-js` (loaded only when accounts are configured) | 2.118.0 | MIT |
+| `workbox-window` (installed-app updates) | 7.4.1 | MIT |
+| Workbox runtime (`workbox-precaching` and related, inside the generated service worker `sw.js`) | 7.4.1 | MIT |
 
 Before distributing a public build, add these notices to the build output as well, for example by emitting a third-party license file during `vite build` (a plugin such as `rollup-plugin-license` can generate one from the installed packages). This has not been set up yet.
+
+## Loaded at runtime, not bundled
+
+- **Plaid Link** (`https://cdn.plaid.com/link/v2/stable/link-initialize.js`): loaded from Plaid's servers only when someone opens Settings → Bank connections → Connect a bank, as Plaid requires. Governed by Plaid's terms, not included in ClearSpend's build.

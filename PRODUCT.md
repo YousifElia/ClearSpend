@@ -18,7 +18,7 @@ ClearSpend tracks spending, budgets, recurring bills and savings goals, and expl
 
 ## Positioning
 
-ClearSpend is local-first and honest. The app always works from a copy in the browser; by default nothing leaves it. With accounts turned on, records sync to the person's own account (email and password, per-account access rules, not end-to-end encrypted), and the app says exactly that. There is never a bank connection or tracking. Every number is calculated from what the person recorded. Estimates such as expected bills and tracked account balances are always labelled as estimates and never presented as a bank balance. Insights are deterministic rules that state what was observed and link to the underlying transactions.
+ClearSpend is local-first and honest. The app always works from a copy in the browser; by default nothing leaves it. With accounts turned on, records sync to the person's own account (email and password, per-account access rules, not end-to-end encrypted), and the app says exactly that. A bank connection is always the person's choice: optional, through Plaid, never with the bank password passing through ClearSpend, and labelled as test-only while it runs on Plaid's Sandbox. There is never tracking. Every number is calculated from what the person recorded. Estimates such as expected bills and tracked account balances are always labelled as estimates and never presented as a bank balance. Insights are deterministic rules that state what was observed and link to the underlying transactions.
 
 ## Operating Context
 
