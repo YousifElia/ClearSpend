@@ -20,7 +20,7 @@ import { computeMonthTotals } from '../domain/summary';
 import type { Account, Transaction } from '../domain/types';
 import { bindToAccount, syncOnce } from '../sync/engine';
 import { createSupabaseRemote } from '../sync/remote';
-import { adminClient, createConfirmedUser, deleteUsers, localStack, publicClient, signedInClient, uniqueEmail } from './localStack';
+import { adminClient, APP_URL, createConfirmedUser, deleteUsers, localStack, publicClient, signedInClient, uniqueEmail } from './localStack';
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 120_000 });
 
@@ -188,6 +188,39 @@ describe('plaid function: who can call it', () => {
     expect((await post({})).status).toBe(401);
     expect((await post({ Authorization: `Bearer ${publishableKey}` })).status).toBe(401);
     expect((await post({ Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmb3JnZWQifQ.not-a-signature' })).status).toBe(401);
+  });
+
+  it('refuses browser requests from other sites before doing any work, and still requires a session from allowed ones', async () => {
+    // The local stack's API gateway answers CORS preflights itself and adds its own
+    // "Access-Control-Allow-Origin: *" to every function response (a Supabase CLI default), so the
+    // function's own CORS headers can't be seen from here; they're checked in src/sync/plaidCors.test.ts.
+    // What the function decides is visible: which requests it serves.
+    const { apiUrl, publishableKey } = localStack();
+    const token = (await a.auth.getSession()).data.session?.access_token ?? '';
+    expect(token).not.toBe('');
+    const post = (origin: string | null, withSession: boolean) =>
+      fetch(`${apiUrl}/functions/v1/plaid`, {
+        method: 'POST',
+        headers: {
+          apikey: publishableKey,
+          'Content-Type': 'application/json',
+          ...(origin ? { Origin: origin } : {}),
+          ...(withSession ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: '{"action":"status"}',
+      });
+
+    // The local app (no ALLOWED_ORIGINS set, Sandbox keys) and non-browser callers: served.
+    expect((await post(APP_URL, true)).status).toBe(200);
+    expect((await post(null, true)).status).toBe(200);
+    // Allowed site, no session: still refused. CORS isn't authentication.
+    expect((await post(APP_URL, false)).status).toBe(401);
+    // Another site, even with a valid session: refused before any work.
+    for (const origin of ['https://evil.example', 'http://localhost.evil.example', 'null']) {
+      const refused = await post(origin, true);
+      expect(refused.status, origin).toBe(403);
+      expect(await refused.json(), origin).toEqual({ error: 'origin_not_allowed' });
+    }
   });
 
   it('keeps the server-only database functions, the private schema and Vault out of reach of signed-in users', async () => {

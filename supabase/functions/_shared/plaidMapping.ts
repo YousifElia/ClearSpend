@@ -13,8 +13,10 @@
  *  - Pending transactions are skipped until they post (Plaid replaces them with a new id).
  *  - The bank owns the amount and date. Until the person edits a transaction, it follows the bank's
  *    latest view, including a changed category (Plaid sometimes re-categorizes a transaction after
- *    first sending it). Once they edit it, their changes (category, description, notes, excluded)
- *    are kept when the bank updates it. A transaction the person deleted stays deleted.
+ *    first sending it). Once they edit it, their choices (type, category, description, notes,
+ *    excluded, links) are kept and the bank only updates the amount and date. A transaction the
+ *    person deleted stays deleted. The server applies the same split when an edit and a bank refresh
+ *    cross (supabase/migrations/20261018120000_bank_edit_merge.sql).
  *  - "Edited by the person" is recorded the way the app records any edit: `updatedAt` moves away
  *    from `createdAt`. Bank writes keep the two equal.
  *  - Bank accounts get an opening balance that makes ClearSpend's tracked balance equal the bank's
@@ -123,13 +125,14 @@ export function toTransactionRecord(t: PlaidTransaction, existing: StoredRecord 
   if (existing?.deleted) return null;
   const kind = classify(t);
   const currency = t.iso_currency_code ?? t.unofficial_currency_code ?? null;
-  const bankOwned = { type: kind.type, amountMinor: toMinor(t.amount), date: t.date };
+  const bankOwned = { amountMinor: toMinor(t.amount), date: t.date };
   const editedByPerson = existing?.data && existing.data.updatedAt !== existing.data.createdAt;
   if (existing?.data && editedByPerson) return { ...existing.data, ...bankOwned };
   const createdAt = (existing?.data?.createdAt as string | undefined) ?? now;
   const currencyNote = currency && displayCurrency && currency !== displayCurrency ? `Bank amount in ${currency}; ClearSpend doesn't convert currencies.` : '';
   return {
     id: bankTransactionId(t.transaction_id),
+    type: kind.type,
     ...bankOwned,
     description: (t.merchant_name || t.name || 'Bank transaction').slice(0, 500),
     categoryId: kind.categoryId,

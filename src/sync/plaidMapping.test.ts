@@ -98,6 +98,15 @@ describe('bank transaction records', () => {
     expect(toTransactionRecord(tx('a', 44, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES'), { deleted: true, data: null }, LATER, 'CAD')).toBeNull();
   });
 
+  it('keeps the type you chose when the bank updates a transaction you edited', () => {
+    const refund = toTransactionRecord(tx('r', -15, 'GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE'), undefined, NOW, 'CAD')!;
+    expect(refund).toMatchObject({ type: 'refund', categoryId: 'cat-shopping' });
+    const edited: StoredRecord = { deleted: false, data: { ...refund, type: 'income', categoryId: 'cat-other-income', updatedAt: '2026-10-16T18:00:00.000Z' } };
+    const updated = toTransactionRecord(tx('r', -15.5, 'GENERAL_SERVICES', 'GENERAL_SERVICES_OTHER_GENERAL_SERVICES', { date: '2026-10-12' }), edited, LATER, 'CAD')!;
+    expect(updated).toMatchObject({ type: 'income', categoryId: 'cat-other-income', amountMinor: 1550, date: '2026-10-12' });
+    expect(transactionRecordSchema.parse(updated)).toBeTruthy();
+  });
+
   it('follows the bank’s new category for a transaction you haven’t edited', () => {
     // As seen in Plaid's Sandbox: first sent as a transfer, re-sent seconds later as a grocery purchase.
     const first = toTransactionRecord(tx('g', 48.25, 'TRANSFER_OUT', 'TRANSFER_OUT_ACCOUNT_TRANSFER', { name: 'CARD PURCHASE 1234', merchant_name: null }), undefined, NOW, 'CAD')!;

@@ -7,6 +7,14 @@ import { PGlite } from '@electric-sql/pglite';
 import shim from '../../supabase/security-tests/local_supabase_shim.sql?raw';
 import type { PushRow, RemoteRow, SyncRemote } from '../sync/engine';
 
+/** What `public.plaid_sync_context` returns: where a refresh continues, and the user's bank records. */
+export interface BankSyncContext {
+  cursor: string | null;
+  institutionName: string | null;
+  currency: string | null;
+  records: Array<{ record_id: string; data: Record<string, unknown> | null; deleted: boolean; updated_at: string }>;
+}
+
 const migrationFiles = import.meta.glob('../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 export const MIGRATIONS: string[] = Object.keys(migrationFiles)
@@ -94,11 +102,53 @@ export class PgliteSyncServer {
     return new PgliteSyncServer(await createSupabaseLikeDb());
   }
 
-  /** Empty the table and the users between tests. */
+  /** Empty the table, the bank connections and the users between tests. */
   async reset(): Promise<void> {
-    await this.pg.exec('delete from public.records; delete from auth.users;');
+    // PGlite has no Vault, so the connections go without the trigger that deletes their tokens there.
+    await this.pg.exec(`
+      alter table private.plaid_items disable trigger plaid_items_forget_token;
+      delete from private.plaid_items;
+      alter table private.plaid_items enable trigger plaid_items_forget_token;
+      delete from public.records;
+      delete from auth.users;`);
     this.ids.clear();
     this.offline = false;
+  }
+
+  /**
+   * A bank connection for the user, as the plaid function stores one after Plaid Link (without a
+   * real token: PGlite has no Vault, and these tests never call Plaid).
+   */
+  async connectBank(userId: string): Promise<string> {
+    const itemId = `item-${(await this.uuidFor(userId)).slice(-4)}`;
+    await this.pg.query(`insert into private.plaid_items (item_id, user_id, access_token_secret, institution_name) values ($1, $2, gen_random_uuid(), 'Synthetic Bank')`, [
+      itemId,
+      await this.uuidFor(userId),
+    ]);
+    return itemId;
+  }
+
+  /** Call one of the plaid function's database functions the way it does: as service_role. */
+  private async asServer<T>(sql: string, params: unknown[]): Promise<T> {
+    return this.pg.transaction(async (tx) => {
+      await tx.exec('set local role service_role');
+      await tx.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
+      return ((await tx.query<{ result: T }>(sql, params)).rows[0] as { result: T }).result;
+    });
+  }
+
+  async bankContext(userId: string, itemId: string): Promise<BankSyncContext | null> {
+    return this.asServer('select public.plaid_sync_context($1, $2) as result', [await this.uuidFor(userId), itemId]);
+  }
+
+  async applyBank(userId: string, itemId: string, cursor: string | null, writes: unknown[], versions: Record<string, string>): Promise<{ written: number; skipped: number }> {
+    return this.asServer('select public.plaid_apply_sync($1, $2, $3, $4::jsonb, $5::jsonb) as result', [
+      await this.uuidFor(userId),
+      itemId,
+      cursor,
+      JSON.stringify(writes),
+      JSON.stringify(versions),
+    ]);
   }
 
   private uuidFor(userId: string): Promise<string> {

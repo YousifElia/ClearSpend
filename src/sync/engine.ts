@@ -14,6 +14,10 @@
  * newer edit, and an edit made before a deletion never brings the record back; an edit made after
  * a deletion does. Ties go to the later write. Device clocks are trusted, capped at server time.
  * Whole records win or lose: changes to different fields of the same record are not combined.
+ * - Bank records (ids starting "plaid-", written by the `plaid` function) are the exception: a bank
+ *   write never counts as an edit, and the server keeps the bank's fields (amount, date, opening
+ *   balance) apart from the person's (supabase/migrations/20261018120000_bank_edit_merge.sql). This
+ *   module needs nothing extra for that: a waiting local change still wins here and is merged there.
  * - Records that must be unique (a budget per category per month, one payment per bill due date,
  *   one challenge per period) can be created twice on two offline devices. Every device keeps the
  *   one with the lower id and deletes the other, so all devices end up with the same record.

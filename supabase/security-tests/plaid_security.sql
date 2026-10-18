@@ -173,6 +173,154 @@ end $$;
 
 reset role;
 
+-- Bank records against devices (supabase/migrations/20261018120000_bank_edit_merge.sql): a bank write
+-- isn't an edit, a device can't change the bank's bookkeeping or pass itself off as the bank, an old
+-- bank value sent back by a device that missed an update is replaced, the person's own values are
+-- kept, and a transaction the bank removed stays removed.
+do $$
+begin
+  if has_function_privilege('anon', 'public.records_bank_merge()', 'execute') or has_function_privilege('authenticated', 'public.records_bank_merge()', 'execute') then
+    raise exception 'FAIL: an API role can call records_bank_merge';
+  end if;
+  if not exists (select 1 from pg_proc where proname = 'records_bank_merge' and coalesce(array_to_string(proconfig, ','), '') = 'search_path=""') then
+    raise exception 'FAIL: records_bank_merge must have an empty search_path';
+  end if;
+end $$;
+
+-- The bank imports a transaction.
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+do $$
+begin
+  perform public.plaid_apply_sync('00000000-0000-4000-8000-0000000000c1', 'item-test', 'cursor-4',
+    '[{"table_name":"transactions","record_id":"plaid-tx-sec-2","data":{"id":"plaid-tx-sec-2","amountMinor":4211,"date":"2026-09-28","description":"Synthetic"},"deleted":false}]', '{}');
+end $$;
+reset role;
+
+do $$
+begin
+  if (select edited_at from public.records where record_id = 'plaid-tx-sec-2') <> '1970-01-01T00:00:00Z'::timestamptz then
+    raise exception 'FAIL: a new bank record counts as an edit';
+  end if;
+  if (select bank from public.records where record_id = 'plaid-tx-sec-2') <> '{"amountMinor":[4211],"date":["2026-09-28"],"removed":false}'::jsonb then
+    raise exception 'FAIL: the bank''s values weren''t recorded: %', (select bank from public.records where record_id = 'plaid-tx-sec-2');
+  end if;
+end $$;
+
+-- The person edits it on a device; then the bank updates the amount.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000c1","role":"authenticated"}', true);
+insert into public.records (table_name, record_id, data, deleted, edited_at)
+values ('transactions', 'plaid-tx-sec-2', '{"id":"plaid-tx-sec-2","amountMinor":4211,"date":"2026-09-28","description":"Mine"}', false, '2026-10-01T10:00:00Z')
+on conflict (user_id, table_name, record_id) do update set data = excluded.data, deleted = excluded.deleted, edited_at = excluded.edited_at;
+reset role;
+
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+do $$
+begin
+  perform public.plaid_apply_sync('00000000-0000-4000-8000-0000000000c1', 'item-test', 'cursor-5',
+    '[{"table_name":"transactions","record_id":"plaid-tx-sec-2","data":{"id":"plaid-tx-sec-2","amountMinor":4400,"date":"2026-09-28","description":"Mine"},"deleted":false}]',
+    jsonb_build_object('plaid-tx-sec-2', (select to_jsonb(updated_at) #>> '{}' from public.records where record_id = 'plaid-tx-sec-2')));
+end $$;
+reset role;
+
+do $$
+begin
+  if (select data ->> 'amountMinor' from public.records where record_id = 'plaid-tx-sec-2') <> '4400' then
+    raise exception 'FAIL: the bank''s update wasn''t applied';
+  end if;
+  if (select edited_at from public.records where record_id = 'plaid-tx-sec-2') <> '2026-10-01T10:00:00Z'::timestamptz then
+    raise exception 'FAIL: a bank write changed the time of the person''s last edit';
+  end if;
+end $$;
+
+-- As the person's device, even claiming to be the bank: an old bank value is replaced, a value the
+-- bank never wrote is kept, and the bookkeeping can't be written or created.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000c1","role":"authenticated"}', true);
+select set_config('clearspend.bank_write', 'on', true);
+do $$
+begin
+  insert into public.records (table_name, record_id, data, deleted, edited_at)
+  values ('transactions', 'plaid-tx-sec-2', '{"id":"plaid-tx-sec-2","amountMinor":4211,"date":"2026-09-28","description":"Mine","notes":"Later"}', false, '2026-10-01T11:00:00Z')
+  on conflict (user_id, table_name, record_id) do update set data = excluded.data, deleted = excluded.deleted, edited_at = excluded.edited_at;
+  if (select data ->> 'amountMinor' from public.records where record_id = 'plaid-tx-sec-2') <> '4400'
+     or (select data ->> 'notes' from public.records where record_id = 'plaid-tx-sec-2') <> 'Later' then
+    raise exception 'FAIL: a device sent the bank''s old amount back, or lost its own change: %', (select data from public.records where record_id = 'plaid-tx-sec-2');
+  end if;
+
+  update public.records set data = jsonb_set(data, '{amountMinor}', '2200'), edited_at = '2026-10-01T12:00:00Z' where record_id = 'plaid-tx-sec-2';
+  if (select data ->> 'amountMinor' from public.records where record_id = 'plaid-tx-sec-2') <> '2200' then
+    raise exception 'FAIL: an amount the person chose was replaced';
+  end if;
+
+  update public.records set bank = '{"removed":true}', edited_at = '2026-10-01T13:00:00Z' where record_id = 'plaid-tx-sec-2';
+  if (select bank from public.records where record_id = 'plaid-tx-sec-2') <> '{"amountMinor":[4211,4400],"date":["2026-09-28"],"removed":false}'::jsonb then
+    raise exception 'FAIL: a device changed the bank''s bookkeeping';
+  end if;
+  insert into public.records (table_name, record_id, data, bank) values ('transactions', 'plaid-tx-sec-3', '{"id":"plaid-tx-sec-3"}', '{"amountMinor":[1]}');
+  if (select bank from public.records where record_id = 'plaid-tx-sec-3') is not null then
+    raise exception 'FAIL: a device created bank bookkeeping';
+  end if;
+end $$;
+reset role;
+
+-- The bank removes the transaction; a device's later edit doesn't bring it back.
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+do $$
+begin
+  perform public.plaid_apply_sync('00000000-0000-4000-8000-0000000000c1', 'item-test', 'cursor-6',
+    '[{"table_name":"transactions","record_id":"plaid-tx-sec-2","data":null,"deleted":true}]',
+    jsonb_build_object('plaid-tx-sec-2', (select to_jsonb(updated_at) #>> '{}' from public.records where record_id = 'plaid-tx-sec-2')));
+end $$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000c1","role":"authenticated"}', true);
+do $$
+begin
+  insert into public.records (table_name, record_id, data, deleted, edited_at)
+  values ('transactions', 'plaid-tx-sec-2', '{"id":"plaid-tx-sec-2","amountMinor":2200,"date":"2026-09-28","description":"Mine"}', false, '2026-10-01T14:00:00Z')
+  on conflict (user_id, table_name, record_id) do update set data = excluded.data, deleted = excluded.deleted, edited_at = excluded.edited_at;
+  if not (select deleted from public.records where record_id = 'plaid-tx-sec-2') then
+    raise exception 'FAIL: a device brought back a transaction the bank removed';
+  end if;
+end $$;
+reset role;
+
+-- A bank record from before 20261018120000 has no bookkeeping: on the bank's next write, its
+-- existing values count as the bank's, so a device holding them can't send them back.
+alter table public.records disable trigger records_bank_merge;
+insert into public.records (user_id, table_name, record_id, data, edited_at)
+values ('00000000-0000-4000-8000-0000000000c1', 'transactions', 'plaid-tx-sec-old', '{"id":"plaid-tx-sec-old","amountMinor":1000,"date":"2026-09-01"}', '2026-09-01T00:00:00Z');
+alter table public.records enable trigger records_bank_merge;
+
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+do $$
+begin
+  perform public.plaid_apply_sync('00000000-0000-4000-8000-0000000000c1', 'item-test', 'cursor-7',
+    '[{"table_name":"transactions","record_id":"plaid-tx-sec-old","data":{"id":"plaid-tx-sec-old","amountMinor":1100,"date":"2026-09-01"},"deleted":false}]',
+    jsonb_build_object('plaid-tx-sec-old', (select to_jsonb(updated_at) #>> '{}' from public.records where record_id = 'plaid-tx-sec-old')));
+end $$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000c1","role":"authenticated"}', true);
+do $$
+begin
+  insert into public.records (table_name, record_id, data, deleted, edited_at)
+  values ('transactions', 'plaid-tx-sec-old', '{"id":"plaid-tx-sec-old","amountMinor":1000,"date":"2026-09-01","notes":"Mine"}', false, '2026-10-01T15:00:00Z')
+  on conflict (user_id, table_name, record_id) do update set data = excluded.data, deleted = excluded.deleted, edited_at = excluded.edited_at;
+  if (select data ->> 'amountMinor' from public.records where record_id = 'plaid-tx-sec-old') <> '1100'
+     or (select data ->> 'notes' from public.records where record_id = 'plaid-tx-sec-old') <> 'Mine' then
+    raise exception 'FAIL: a device sent back the amount of a bank record from before the bookkeeping: %', (select data from public.records where record_id = 'plaid-tx-sec-old');
+  end if;
+end $$;
+reset role;
+
 select 'plaid security tests passed' as result;
 
 rollback;

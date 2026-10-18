@@ -4,7 +4,8 @@
  * themselves live in supabase/security-tests/records_security.sql so they can also be run, unchanged, on
  * the hosted Supabase project.
  */
-import { describe, expect, it } from 'vitest';
+import type { PGlite } from '@electric-sql/pglite';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import plaidSecurityTests from '../../supabase/security-tests/plaid_security.sql?raw';
 import securityTests from '../../supabase/security-tests/records_security.sql?raw';
 import { createSupabaseLikeDb, MIGRATIONS } from '../test/pgliteSupabase';
@@ -30,20 +31,24 @@ function without(fragment: string, replacement = ''): string[] {
   });
 }
 
+async function runPlaidSecurityTests(migrations: string[]) {
+  const pg = await createSupabaseLikeDb(migrations);
+  try {
+    const rows = (await pg.exec(plaidSecurityTests)).flatMap((r) => r.rows) as Array<{ result?: string }>;
+    return rows.some((r) => r.result === 'plaid security tests passed');
+  } finally {
+    await pg.close();
+  }
+}
+
 describe('public.records security (real Postgres)', () => {
   it('passes every check in supabase/security-tests/records_security.sql and leaves nothing behind', async () => {
     expect(MIGRATIONS.length).toBeGreaterThan(0);
     expect(await runSecurityTests(MIGRATIONS)).toEqual({ passed: true, leftBehind: 0 });
   }, 30_000);
 
-  it('keeps Plaid access tokens out of reach of every API role (supabase/security-tests/plaid_security.sql)', async () => {
-    const pg = await createSupabaseLikeDb(MIGRATIONS);
-    try {
-      const rows = (await pg.exec(plaidSecurityTests)).flatMap((r) => r.rows) as Array<{ result?: string }>;
-      expect(rows.some((r) => r.result === 'plaid security tests passed')).toBe(true);
-    } finally {
-      await pg.close();
-    }
+  it('keeps Plaid access tokens out of reach of every API role, and bank records safe from devices (supabase/security-tests/plaid_security.sql)', async () => {
+    expect(await runPlaidSecurityTests(MIGRATIONS)).toBe(true);
   }, 30_000);
 
   describe('notices a weakened migration', () => {
@@ -69,5 +74,45 @@ describe('public.records security (real Postgres)', () => {
       await expect(createSupabaseLikeDb(weakened).then((pg) => pg.close())).resolves.toBeUndefined();
       await expect(runSecurityTests(weakened)).rejects.toThrow(/FAIL:|violates row-level security/);
     }, 30_000);
+  });
+
+  describe('notices a weakened bank merge (supabase/migrations/20261018120000_bank_edit_merge.sql)', () => {
+    // Every weakening is inside records_bank_merge, so one database serves them all: each case swaps
+    // in the weakened function, runs the checks, and the original is put back afterwards.
+    const migration = MIGRATIONS.find((sql) => sql.includes('create function public.records_bank_merge()'))!;
+    const start = migration.indexOf('create function public.records_bank_merge()');
+    const original = migration.slice(start, migration.indexOf('\n$$;', start) + 4).replace('create function', 'create or replace function');
+    let pg: PGlite;
+    beforeAll(async () => {
+      pg = await createSupabaseLikeDb(MIGRATIONS);
+      const rows = (await pg.exec(plaidSecurityTests)).flatMap((r) => r.rows) as Array<{ result?: string }>;
+      expect(rows.some((r) => r.result === 'plaid security tests passed')).toBe(true);
+    }, 60_000);
+    afterEach(async () => {
+      await pg.exec('rollback'); // the failed script leaves its transaction open
+      await pg.exec(original);
+    });
+    afterAll(async () => {
+      await pg?.close();
+    });
+
+    const cases: Array<[string, string, string]> = [
+      ['a device’s request taken for the bank’s', "current_user <> 'authenticated' and ", ''],
+      ['new bank records counted as edits', "new.edited_at := '1970-01-01T00:00:00Z';", ''],
+      ['devices allowed to change the bank’s bookkeeping', 'new.bank := old.bank;', ''],
+      ['old bank values accepted from devices', 'new.data := jsonb_set(new.data, array[field], old.data -> field);', 'null;'],
+      ['a removed transaction brought back by a device', "if old.deleted and coalesce((old.bank ->> 'removed')::boolean, false) then", 'if false then'],
+      ['records from before the bookkeeping left without the bank’s values', 'new.bank := jsonb_set(new.bank, array[field], jsonb_build_array(old.data -> field));', 'null;'],
+    ];
+    it.each(cases)('%s', async (_name, fragment, replacement) => {
+      expect(original).toContain(fragment);
+      await pg.exec(original.replace(fragment, replacement));
+      await expect(pg.exec(plaidSecurityTests)).rejects.toThrow(/FAIL:/);
+    }, 30_000);
+
+    it('passes again with the original function back, so each failure above came from its weakening', async () => {
+      const rows = (await pg.exec(plaidSecurityTests)).flatMap((r) => r.rows) as Array<{ result?: string }>;
+      expect(rows.some((r) => r.result === 'plaid security tests passed')).toBe(true);
+    });
   });
 });

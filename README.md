@@ -112,8 +112,8 @@ The local app runs on port 5175, a different address from the everyday 5173, so 
 
 | Command | What it checks |
 |---|---|
-| `npm run test:db:local` | [`supabase/security-tests/records_security.sql`](supabase/security-tests/records_security.sql) inside the local Supabase database, as the `postgres` role (rolled back; leaves nothing behind) |
-| `npm run test:integration:local` | Node tests through `@supabase/supabase-js`: sign-up, email confirmation and password reset via the local mailbox, wrong passwords, redirect allow-list, expired sessions, network failures (`src/integration/auth.integration.ts`); access rules for two disposable users and signed-out visitors through the REST API (`access.integration.ts`); and the full sync scenario suite through the app's real Supabase adapter (`engine.integration.ts`) |
+| `npm run test:db:local` | [`supabase/security-tests/records_security.sql`](supabase/security-tests/records_security.sql) and [`plaid_security.sql`](supabase/security-tests/plaid_security.sql) inside the local Supabase database, as the `postgres` role (rolled back; leaves nothing behind) |
+| `npm run test:integration:local` | Node tests through `@supabase/supabase-js`: sign-up, email confirmation and password reset via the local mailbox, wrong passwords, redirect allow-list, expired sessions, network failures (`src/integration/auth.integration.ts`); access rules for two disposable users and signed-out visitors through the REST API (`access.integration.ts`); and the full sync scenario suite through the app's real Supabase adapter, including bank refreshes racing with unsynced edits (`engine.integration.ts`) |
 | `npm run test:e2e:local` | The whole app in your installed Chrome (Playwright), with separate browser profiles: sign-up and confirmation through the app, every record type syncing between two profiles, edits and deletions, reloads and restarts, an unreachable server, the browser's offline mode, an interrupted sync, switching accounts, sample data, upload consent, password reset and an expired session (`e2e/`). Needs `npm run supabase:env` first. |
 
 All test users and records are synthetic and are deleted afterwards. The local mailbox catches every email the local Auth service sends; that proves the flows and links work, **not** that a hosted project's email provider delivers mail.
@@ -142,6 +142,7 @@ All test users and records are synthetic and are deleted afterwards. The local m
 - Changes save on the device first and sync about a second and a half later, when the window regains focus, when the connection comes back, and every minute. Offline changes wait on the device and are sent when you reconnect; a failed or repeated send is safe to retry.
 - **When two devices change the same record, the newer edit wins**, judged by when each change was made on its device, not by when it reached the server. An older offline edit that arrives late never overwrites a newer one, and an edit made before a deletion never brings the record back (an edit made after it does). Whole records win or lose: changes to different fields of the same record aren't combined.
 - Device clocks decide "newer". A clock set noticeably wrong can make the wrong edit win; edit times are capped at server time, so a clock running fast can't win indefinitely.
+- **Bank transactions and accounts are different:** the bank and you control different fields of them, so a bank refresh never competes with your edits on time and no clock is involved. See [who controls what](#who-controls-what-on-a-bank-transaction).
 - Two devices offline can each create a record that must be unique (a budget for the same month and category, a payment for the same bill due date, the same challenge period). Every device keeps the one with the lower id and removes the other.
 - Deleted records stay on the server as tombstones (an id with no data) so every device learns about the deletion.
 
@@ -185,6 +186,8 @@ Optional, and only with accounts turned on. ClearSpend uses [Plaid](https://plai
 
 **Server privileges:** the function takes the user from the caller's validated session (`auth.getUser`; signed-out and anonymous callers are refused), never from the request. It has no database connection of its own: it uses the service-role key Supabase gives every Edge Function only to call seven database functions ([migration](supabase/migrations/20261017120000_plaid_server_functions.sql)), each doing one job for that one user and connection. Only `service_role` may call them (not signed-in users or visitors); they run as `SECURITY DEFINER` with an empty `search_path`, and even `service_role` can't read the `private` table or Vault directly. A refresh only writes bank records (ids starting `plaid-`) and skips any record that changed after it read it, so it can't overwrite an edit that synced meanwhile; the skipped change is read again next time. The Plaid secret and access tokens never reach the browser: the browser tests check every response and everything the app stores.
 
+**Which sites may call it from a browser (CORS):** only the addresses in the `ALLOWED_ORIGINS` function secret (comma-separated, exact, for example `https://clearspend.example.com`; `*` is ignored). Unset, only local development pages (`http://localhost`, `127.0.0.1` or `[::1]`, any port) may, and with production Plaid keys no site at all. A browser request from any other site is refused before the function does anything. This isn't authentication: every request still needs a valid session, and requests from outside a browser carry no origin ([`cors.ts`](supabase/functions/_shared/cors.ts), [tests](src/sync/plaidCors.test.ts)). The local stack's API gateway adds its own `Access-Control-Allow-Origin: *` to every function response, so locally only the refusals can be checked; check the headers again on a hosted project (see below).
+
 **Conversion rules** ([`plaidMapping.ts`](supabase/functions/_shared/plaidMapping.ts)):
 
 - Money out becomes an expense in the closest default category; paycheques and interest become income; money back from a merchant becomes a refund.
@@ -192,7 +195,23 @@ Optional, and only with accounts turned on. ClearSpend uses [Plaid](https://plai
 - Pending transactions wait until they post.
 - The bank owns the amount and date. Until you edit a transaction it follows the bank's latest view, including a changed category: Plaid sometimes re-categorizes a transaction seconds after first sending it (seen in the Sandbox: a card purchase first sent as a transfer, then as groceries). Once you edit it, your category, description, notes and "excluded" are kept when the bank updates it. A transaction you deleted stays deleted.
 - Each bank account becomes a ClearSpend account whose tracked balance matches the bank's reported balance at each refresh, until you edit that account yourself.
-- If a bank updates a transaction while you have an unsynced edit to it, the bank's update wins.
+
+### Who controls what on a bank transaction
+
+| | The bank | You, once you've edited it |
+|---|---|---|
+| Bank transaction | Amount and date. Whether it exists: one the bank removes stays removed. Until you edit it, everything else too (Plaid sometimes re-categorizes a transaction after sending it). | Type, category, description, notes, "excluded", the account it's in, links to bills and goals. Deleting it. |
+| Bank account | The opening balance that keeps its tracked balance equal to the bank's, until you edit the account. | Everything, once you've edited it. |
+
+What that means when your edits and the bank's updates cross ([migration](supabase/migrations/20261018120000_bank_edit_merge.sql), [tests](src/sync/bankSyncScenarios.ts)):
+
+- **An edit that hasn't synced yet is never lost to a bank refresh**, whether you made it offline or the refresh arrived first. You end up with your changes and the bank's latest amount and date. A bank refresh isn't counted as an edit, so device clocks don't matter here.
+- **A device that missed a refresh can't send the bank's old amount or date back**: the server remembers every value the bank has sent and keeps its current one. A value the bank never sent is your own change and is kept.
+- **Your own amount or date** stays until the bank next sends an update for that transaction. Setting it back to a value the bank sent earlier counts as an old value: the bank's current one stays.
+- **Deleting a bank transaction** wins over a bank update made at the same time, and later refreshes never bring it back. **A transaction the bank removes** stays removed, even if you edited it offline.
+- **Pending transactions** aren't imported. When one posts, Plaid gives it a new id, and it's imported once, however often the refresh is repeated.
+- **A failed or interrupted sync or refresh is retried safely**: a refresh that collides with an edit skips that transaction and applies it next time, on top of your edit.
+- **Two devices editing the same bank transaction:** the newer edit wins, as for every record; the bank's amount and date still apply.
 
 **Try it with Plaid's test banks (free):**
 
@@ -204,6 +223,13 @@ Optional, and only with accounts turned on. ClearSpend uses [Plaid](https://plai
    - `npx playwright test e2e/plaid-sandbox.spec.ts`: the whole journey in Chrome. The real Plaid window opens with a Sandbox link token and is closed without signing in. Two journeys then sign in, connect, review the transactions, balances and month summary, edit a transaction, refresh, and disconnect. In those journeys a stand-in for Plaid's script returns a public token for the test bank, created by the test through Plaid's Sandbox API, so the tests never sign in to Plaid's window. Signing in there with `user_good` / `pass_good` is the one step to try by hand.
 
 **Real banks:** Plaid's free **Trial plan** (new US and Canadian Plaid teams created on or after April 15, 2026) allows **10 Production Items**. An Item is one bank login, not one person, and disconnecting one doesn't free its slot. Apply from the Plaid dashboard; once approved, use the production keys with `PLAID_ENV=production`. Many banks sign in through their own website (OAuth): set `PLAID_REDIRECT_URI` to your app's `https://…/settings` address and register it in the Plaid dashboard. For a hosted project, deploy the function with `npx supabase functions deploy plaid` and set the same values with `npx supabase secrets set`.
+
+**Before deploying the function to a hosted project:**
+
+1. `npx supabase db push` applies all four migrations; then run both files in `supabase/security-tests/` on the project (each ends with "… security tests passed" and rolls back).
+2. `npx supabase secrets set ALLOWED_ORIGINS=https://<your app's address>` along with the Plaid secrets. Hosted functions receive every project secret; `config.toml` only maps them for the local stack.
+3. `npx supabase functions deploy plaid`. Keep JWT verification on (the default; never `--no-verify-jwt`).
+4. Check the address: `curl -i -X OPTIONS https://<project-ref>.supabase.co/functions/v1/plaid -H "Origin: https://<your app's address>" -H "Access-Control-Request-Method: POST"` should answer with that origin in `Access-Control-Allow-Origin` (never `*`), and the same request with `Origin: https://example.com` should get 403.
 
 **Not built yet:** Plaid webhooks (refreshes happen on open, every few hours and on demand), investment and loan details, and splitting a bank transaction.
 
@@ -280,7 +306,7 @@ On first run you can load six months of sample data. Every sample record is labe
 - Transfers can't be imported from CSV; use a JSON backup for them.
 - No notifications. Alerts appear only inside the app.
 - **Bank connections are optional and new.** They need accounts and Plaid keys on the server; so far they've been exercised end to end against Plaid's Sandbox (made-up banks) on the local stack, not with real banks or a hosted project (see [Bank connections](#bank-connections-plaid)). Without them, transactions come from manual entry or CSV files you download yourself.
-- **Sync is optional and new.** Without a Supabase project, data stays in one browser on one device. With one, the newer edit wins per record (no field-level merging), and sync isn't instant: changes reach other devices within about a minute.
+- **Sync is optional and new.** Without a Supabase project, data stays in one browser on one device. With one, the newer edit wins per record (no field-level merging, except that the bank's fields of bank transactions are kept apart from yours), and sync isn't instant: changes reach other devices within about a minute.
 - **Not a production service.** ClearSpend hasn't had a security audit, isn't hosted at a public address yet, and has no account deletion inside the app (delete a user in the Supabase dashboard; their records and bank connections go with them, though a Plaid Item should be disconnected first so Plaid revokes it).
 - **Testing is incomplete in real browsers.** The main suite runs in jsdom; the Playwright suite (`npm run test:e2e:local`) runs the app in desktop Chrome against the local Supabase stack. Scripted checks in desktop Chrome have covered first run, navigation, adding and removing sample data, persistence after a reload, backup and restore, CSV export and re-import, and Home/Budgets totals against the stored records, at 1440px and a 390px phone viewport, in light and dark themes. **Not yet tested:** Safari, Firefox, real phones and tablets, screen readers, and automated accessibility scanning (such as axe). Accessibility so far rests on semantic roles and labels exercised by the tests, visible keyboard focus, colour contrast calculated for the theme colours, and reduced-motion support.
 - Card-payment and transfer detection in CSV imports uses description patterns (e.g. “PAYMENT – THANK YOU”), so unusual bank wording may need manual unticking.

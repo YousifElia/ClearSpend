@@ -20,14 +20,17 @@
  *
  * Secrets (supabase/functions/.env locally, mapped in supabase/config.toml; project secrets when
  * hosted): PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV (sandbox | production), optional
- * PLAID_COUNTRY_CODES (default CA,US) and PLAID_REDIRECT_URI (for banks that use OAuth). Supabase
- * provides SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.
+ * PLAID_COUNTRY_CODES (default CA,US) and PLAID_REDIRECT_URI (for banks that use OAuth), and
+ * ALLOWED_ORIGINS, the app's address(es) when hosted (see ../_shared/cors.ts; unset, only local
+ * development pages may call this from a browser, and with production keys none). Supabase provides
+ * SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.
  *
  * Bank transactions are written into the user's `public.records` rows, so every signed-in device
  * receives them through the normal sync. Tokens live encrypted in Vault, referenced from
  * `private.plaid_items` (supabase/migrations/20261016120000_plaid_items.sql).
  */
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { corsHeaders, originAllowed, originPolicy } from '../_shared/cors.ts';
 import { planWrites, type PlaidAccount, type PlaidTransaction, type StoredRecord } from '../_shared/plaidMapping.ts';
 
 const env = (name: string) => Deno.env.get(name) ?? '';
@@ -38,12 +41,8 @@ const COUNTRY_CODES = (env('PLAID_COUNTRY_CODES') || 'CA,US')
   .map((c) => c.trim().toUpperCase())
   .filter(Boolean);
 const configured = () => Boolean(env('PLAID_CLIENT_ID') && env('PLAID_SECRET'));
-
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+/** Which sites' pages may call this from a browser. Not authentication: see ../_shared/cors.ts. */
+const ORIGINS = originPolicy(env('ALLOWED_ORIGINS'), PLAID_ENV);
 
 let serverClient: SupabaseClient | null = null;
 /** Server credentials: used only to call the public.plaid_* functions. */
@@ -67,7 +66,8 @@ class PlaidError extends Error {
   }
 }
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+const json = (body: unknown, status: number, headers: Record<string, string>) =>
+  new Response(JSON.stringify(body), { status, headers: { ...headers, 'Content-Type': 'application/json' } });
 
 async function plaid<T>(path: string, body: Record<string, unknown>): Promise<T> {
   const res = await fetch(`${PLAID_URL}${path}`, {
@@ -256,36 +256,41 @@ async function remove(userId: string, itemId: string) {
 const text = (value: unknown) => (typeof value === 'string' && value.length > 0 && value.length < 500 ? value : null);
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  const origin = req.headers.get('Origin');
+  const cors = corsHeaders(origin, ORIGINS);
+  const reply = (body: unknown, status = 200) => json(body, status, cors);
+  // A browser page from a site that isn't allowed: refused before anything else happens.
+  if (origin !== null && !originAllowed(origin, ORIGINS)) return reply({ error: 'origin_not_allowed' }, 403);
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (req.method !== 'POST') return reply({ error: 'method_not_allowed' }, 405);
   try {
     const userId = await signedInUser(req);
-    if (!userId) return json({ error: 'not_signed_in' }, 401);
+    if (!userId) return reply({ error: 'not_signed_in' }, 401);
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-    if (body.action === 'status') return json(await status(userId));
-    if (!configured()) return json({ error: 'not_configured' }, 503);
+    if (body.action === 'status') return reply(await status(userId));
+    if (!configured()) return reply({ error: 'not_configured' }, 503);
     switch (body.action) {
       case 'link_token':
-        return json(await linkToken(userId, text(body.itemId)));
+        return reply(await linkToken(userId, text(body.itemId)));
       case 'exchange': {
         const publicToken = text(body.publicToken);
-        if (!publicToken) return json({ error: 'bad_request' }, 400);
-        return json(await exchange(userId, publicToken));
+        if (!publicToken) return reply({ error: 'bad_request' }, 400);
+        return reply(await exchange(userId, publicToken));
       }
       case 'sync':
-        return json(await sync(userId, text(body.itemId)));
+        return reply(await sync(userId, text(body.itemId)));
       case 'remove': {
         const itemId = text(body.itemId);
-        if (!itemId) return json({ error: 'bad_request' }, 400);
-        return json(await remove(userId, itemId));
+        if (!itemId) return reply({ error: 'bad_request' }, 400);
+        return reply(await remove(userId, itemId));
       }
       default:
-        return json({ error: 'bad_request' }, 400);
+        return reply({ error: 'bad_request' }, 400);
     }
   } catch (error) {
-    if (error instanceof HttpError) return json(error.body, error.status);
-    if (error instanceof PlaidError) return json({ error: 'plaid', code: error.code, message: error.message }, 502);
+    if (error instanceof HttpError) return reply(error.body, error.status);
+    if (error instanceof PlaidError) return reply({ error: 'plaid', code: error.code, message: error.message }, 502);
     console.error('plaid function error', error instanceof Error ? error.message : 'unknown');
-    return json({ error: 'server' }, 500);
+    return reply({ error: 'server' }, 500);
   }
 });
