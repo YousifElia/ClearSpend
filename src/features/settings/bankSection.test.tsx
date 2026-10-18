@@ -95,6 +95,14 @@ describe('Settings → Bank connections', () => {
     expect(await screen.findByRole('button', { name: /Synthetic Grocer/ })).toBeInTheDocument();
   });
 
+  it('keeps checking briefly while Plaid prepares a new connection’s transactions', async () => {
+    account.fakeBank.refreshesUntilReady = 1;
+    const { user, section } = await openBankSettings();
+    await user.click(await within(section).findByRole('button', { name: 'Connect a bank' }));
+    expect(await screen.findByText('Connected Synthetic Credit Union: 5 transactions brought in.', undefined, { timeout: 10_000 })).toBeInTheDocument();
+    expect(account.fakeBank.calls).toContain('refresh:item-1');
+  });
+
   it('does nothing when Plaid’s window is closed without connecting', async () => {
     link.result = null;
     const { user, section } = await openBankSettings();

@@ -62,9 +62,12 @@ export interface BankService {
   status(): Promise<BankStatus>;
   /** A token for Plaid Link; with an item, for signing in to that bank again. */
   linkToken(itemId?: string): Promise<string>;
-  /** After Plaid Link succeeds: store the connection on the server and bring in its transactions. */
-  exchange(publicToken: string): Promise<{ institutionName: string | null; transactions: number }>;
-  refresh(itemId?: string): Promise<{ transactions: number; loginRequired: boolean }>;
+  /**
+   * After Plaid Link succeeds: store the connection on the server and bring in its transactions.
+   * `ready` is false while Plaid is still preparing the bank's transactions (a few seconds).
+   */
+  exchange(publicToken: string): Promise<{ itemId: string; institutionName: string | null; transactions: number; ready: boolean }>;
+  refresh(itemId?: string): Promise<{ transactions: number; loginRequired: boolean; ready: boolean }>;
   disconnect(itemId: string): Promise<void>;
 }
 

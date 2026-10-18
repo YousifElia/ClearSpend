@@ -20,6 +20,8 @@ export class FakeBank implements BankService {
   calls: string[] = [];
   /** The next call fails with this error. */
   failNext: BankError | null = null;
+  /** How many refreshes Plaid needs before a new connection's transactions are ready (like the Sandbox). */
+  refreshesUntilReady = 0;
 
   constructor(private readonly account: FakeAccount) {}
 
@@ -59,7 +61,7 @@ export class FakeBank implements BankService {
       { table_name: 'accounts', record_id: accountId, data: account, deleted: false, edited_at: now },
       ...rows.map((t) => ({ table_name: 'transactions' as const, record_id: t.id, data: t as unknown as Record<string, unknown>, deleted: false, edited_at: now })),
     ]);
-    return { institutionName: 'Synthetic Credit Union', transactions: rows.length };
+    return { itemId: `item-${n}`, institutionName: 'Synthetic Credit Union', transactions: rows.length, ready: this.refreshesUntilReady === 0 };
   }
 
   async refresh(itemId?: string) {
@@ -69,7 +71,11 @@ export class FakeBank implements BankService {
     // Like the server: only the refreshed connections are reported on.
     const refreshed = this.items.filter((i) => !itemId || i.itemId === itemId);
     for (const item of refreshed) if (item.status === 'ok') item.lastRefreshedAt = now;
-    return { transactions: 0, loginRequired: refreshed.some((i) => i.status === 'login_required') };
+    // The refresh on which Plaid finishes preparing a new connection brings its transactions in.
+    const becameReady = this.refreshesUntilReady === 1;
+    const ready = this.refreshesUntilReady <= 1;
+    this.refreshesUntilReady = Math.max(0, this.refreshesUntilReady - 1);
+    return { transactions: becameReady ? 3 : 0, loginRequired: refreshed.some((i) => i.status === 'login_required'), ready };
   }
 
   async disconnect(itemId: string) {

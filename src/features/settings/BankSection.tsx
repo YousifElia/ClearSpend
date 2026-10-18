@@ -12,6 +12,10 @@ import { relativeTime } from '../../lib/relativeTime';
 import { useSync } from '../../sync/SyncProvider';
 import { openPlaidLink, pendingOAuthReturn } from './plaidLink';
 
+/** After connecting, how often and how long to wait for Plaid to prepare the transactions (up to ~30 s). */
+export const READY_ATTEMPTS = 10;
+export const READY_DELAY_MS = 3000;
+
 const bankMessage = (error: unknown) => (error instanceof BankError || error instanceof Error ? error.message : 'Something went wrong. Try again in a moment.');
 
 const title = (
@@ -81,8 +85,19 @@ function ConnectedBanks({ bank, syncNow }: { bank: BankService; syncNow: () => P
         const publicToken = await openPlaidLink(resume?.token ?? (await bank.linkToken()), resume?.receivedRedirectUri);
         if (!publicToken) return;
         const result = await bank.exchange(publicToken);
+        // Plaid needs a few seconds to prepare a new connection's transactions: check back briefly.
+        let transactions = result.transactions;
+        let ready = result.ready;
+        for (let attempt = 0; !ready && attempt < READY_ATTEMPTS; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, READY_DELAY_MS));
+          const refreshed = await bank.refresh(result.itemId);
+          transactions += refreshed.transactions;
+          ready = refreshed.ready;
+        }
         await syncNow();
-        toast.success(`Connected ${result.institutionName ?? 'your bank'}: ${result.transactions} ${result.transactions === 1 ? 'transaction' : 'transactions'} brought in.`);
+        const name = result.institutionName ?? 'your bank';
+        if (ready) toast.success(`Connected ${name}: ${transactions} ${transactions === 1 ? 'transaction' : 'transactions'} brought in.`);
+        else toast.success(`Connected ${name}. Its transactions are still being prepared and will arrive with the next refresh.`);
       }),
     [act, bank, syncNow, toast],
   );

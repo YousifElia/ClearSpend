@@ -79,14 +79,15 @@ function supabaseBank(client: () => ReturnType<typeof loadSupabase>): BankServic
     status: () => callPlaid<BankStatus>(client, { action: 'status' }),
     linkToken: async (itemId) => (await callPlaid<{ linkToken: string }>(client, { action: 'link_token', itemId })).linkToken,
     exchange: async (publicToken) => {
-      const result = await callPlaid<{ institutionName: string | null; transactions: number }>(client, { action: 'exchange', publicToken });
-      return { institutionName: result.institutionName, transactions: result.transactions };
+      const result = await callPlaid<{ itemId: string; institutionName: string | null; transactions: number; ready: boolean }>(client, { action: 'exchange', publicToken });
+      return { itemId: result.itemId, institutionName: result.institutionName, transactions: result.transactions, ready: result.ready };
     },
     refresh: async (itemId) => {
-      const result = await callPlaid<{ items: Array<{ status: string; transactions: number }> }>(client, { action: 'sync', itemId });
+      const result = await callPlaid<{ items: Array<{ status: string; transactions: number; ready?: boolean }> }>(client, { action: 'sync', itemId });
       return {
         transactions: result.items.reduce((sum, item) => sum + item.transactions, 0),
         loginRequired: result.items.some((item) => item.status === 'login_required'),
+        ready: result.items.every((item) => item.ready !== false),
       };
     },
     disconnect: async (itemId) => {

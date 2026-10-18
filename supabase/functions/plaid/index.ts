@@ -9,18 +9,26 @@
  *   sync [itemId]         → { items }   bring new bank transactions into the account's records
  *   remove itemId         → { removed }   disconnect: revoke at Plaid, delete the stored token
  *
- * Secrets (supabase/functions/.env locally, project secrets when hosted): PLAID_CLIENT_ID,
- * PLAID_SECRET, PLAID_ENV (sandbox | production), optional PLAID_COUNTRY_CODES (default CA,US) and
- * PLAID_REDIRECT_URI (needed for banks that use OAuth). Supabase provides SUPABASE_URL,
- * SUPABASE_ANON_KEY and SUPABASE_DB_URL.
+ * Who is calling: the user id always comes from the caller's session, validated by Supabase Auth
+ * (auth.getUser), never from the request body. Anonymous sign-ins are refused.
  *
- * Bank transactions are written into the user's `public.records` rows (see supabase/migrations), so
- * every signed-in device receives them through the normal sync. Tokens live encrypted in Vault and
- * are referenced from `private.plaid_items` (supabase/migrations/20261016120000_plaid_items.sql).
+ * Database access: only the seven `public.plaid_*` functions in
+ * supabase/migrations/20261017120000_plaid_server_functions.sql, called with the service-role key
+ * Supabase provides to Edge Functions. Those functions are executable by service_role only, each
+ * scoped to one user and connection; there is no direct database connection. The service-role key
+ * is needed because the tokens must be unreachable with a user's own session.
+ *
+ * Secrets (supabase/functions/.env locally, mapped in supabase/config.toml; project secrets when
+ * hosted): PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV (sandbox | production), optional
+ * PLAID_COUNTRY_CODES (default CA,US) and PLAID_REDIRECT_URI (for banks that use OAuth). Supabase
+ * provides SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.
+ *
+ * Bank transactions are written into the user's `public.records` rows, so every signed-in device
+ * receives them through the normal sync. Tokens live encrypted in Vault, referenced from
+ * `private.plaid_items` (supabase/migrations/20261016120000_plaid_items.sql).
  */
-import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import postgres from 'npm:postgres@3.4.7';
-import { planWrites, type PlaidAccount, type PlaidTransaction } from '../_shared/plaidMapping.ts';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { planWrites, type PlaidAccount, type PlaidTransaction, type StoredRecord } from '../_shared/plaidMapping.ts';
 
 const env = (name: string) => Deno.env.get(name) ?? '';
 const PLAID_ENV = env('PLAID_ENV') === 'production' ? 'production' : 'sandbox';
@@ -37,8 +45,9 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-let connection: ReturnType<typeof postgres> | null = null;
-const db = () => (connection ??= postgres(env('SUPABASE_DB_URL'), { prepare: false, max: 2 }));
+let serverClient: SupabaseClient | null = null;
+/** Server credentials: used only to call the public.plaid_* functions. */
+const server = () => (serverClient ??= createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false, autoRefreshToken: false } }));
 
 class HttpError extends Error {
   constructor(
@@ -71,30 +80,44 @@ async function plaid<T>(path: string, body: Record<string, unknown>): Promise<T>
   return payload as T;
 }
 
+/** Call one of the server-only database functions. */
+async function db<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await server().rpc(fn, args);
+  if (error) {
+    if (error.code === 'CS409') throw new HttpError(409, { error: 'conflict' });
+    if (error.code === 'CS404') throw new HttpError(404, { error: 'not_found' });
+    throw new Error(`database ${fn}: ${error.code}`);
+  }
+  return data as T;
+}
+
 async function signedInUser(req: Request): Promise<string | null> {
   const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
   if (!token) return null;
   const supabase = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY') || env('SUPABASE_PUBLISHABLE_KEY'), { auth: { persistSession: false } });
+  // Validates the session with Supabase Auth; the user id is never taken from the request body.
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user || data.user.is_anonymous) return null;
   return data.user.id;
 }
 
 async function accessToken(userId: string, itemId: string): Promise<string> {
-  const rows = await db()`
-    select s.decrypted_secret as token
-    from private.plaid_items i join vault.decrypted_secrets s on s.id = i.access_token_secret
-    where i.user_id = ${userId} and i.item_id = ${itemId}`;
-  if (!rows[0]) throw new HttpError(404, { error: 'not_found' });
-  return rows[0].token as string;
+  const token = await db<string | null>('plaid_access_token', { p_user: userId, p_item: itemId });
+  if (!token) throw new HttpError(404, { error: 'not_found' });
+  return token;
+}
+
+interface Connection {
+  item_id: string;
+  institution_name: string | null;
+  status: string;
+  error_code: string | null;
+  created_at: string;
+  last_synced_at: string | null;
 }
 
 async function status(userId: string) {
-  const rows = configured()
-    ? await db()`
-        select item_id, institution_name, status, error_code, created_at, last_synced_at
-        from private.plaid_items where user_id = ${userId} order by created_at`
-    : [];
+  const rows = configured() ? await db<Connection[]>('plaid_connections', { p_user: userId }) : [];
   return {
     configured: configured(),
     environment: PLAID_ENV,
@@ -130,30 +153,28 @@ async function exchange(userId: string, publicToken: string) {
       .then((r) => r.institution.name)
       .catch(() => null);
   }
-  await db().begin(async (sql) => {
-    const [existing] = await sql`select user_id, access_token_secret from private.plaid_items where item_id = ${item_id}`;
-    if (existing && existing.user_id !== userId) throw new HttpError(409, { error: 'conflict' });
-    if (existing) {
-      await sql`select vault.update_secret(${existing.access_token_secret}::uuid, ${access_token})`;
-      await sql`update private.plaid_items set status = 'ok', error_code = null, institution_name = coalesce(${institutionName}, institution_name) where item_id = ${item_id}`;
-    } else {
-      await sql`
-        insert into private.plaid_items (item_id, user_id, access_token_secret, institution_id, institution_name)
-        values (${item_id}, ${userId}, vault.create_secret(${access_token}, null, 'Plaid access token'), ${item.institution_id}, ${institutionName})`;
-    }
-  });
+  await db('plaid_save_connection', { p_user: userId, p_item: item_id, p_token: access_token, p_institution_id: item.institution_id, p_institution_name: institutionName });
   return { institutionName, ...(await syncItem(userId, item_id)) };
+}
+
+interface SyncContext {
+  cursor: string | null;
+  institutionName: string | null;
+  currency: string | null;
+  records: Array<{ record_id: string; data: Record<string, unknown> | null; deleted: boolean; updated_at: string }>;
 }
 
 async function syncItem(userId: string, itemId: string) {
   const token = await accessToken(userId, itemId);
-  const [item] = await db()`select sync_cursor, institution_name from private.plaid_items where user_id = ${userId} and item_id = ${itemId}`;
-  const start: string | undefined = item.sync_cursor ?? undefined;
+  const context = await db<SyncContext | null>('plaid_sync_context', { p_user: userId, p_item: itemId });
+  if (!context) throw new HttpError(404, { error: 'not_found' });
+  const start: string | undefined = context.cursor ?? undefined;
   let cursor = start;
   let added: PlaidTransaction[] = [];
   let modified: PlaidTransaction[] = [];
   let removed: Array<{ transaction_id: string }> = [];
   let accounts: PlaidAccount[] = [];
+  let updateStatus = '';
 
   for (let page = 0; page < 100; page++) {
     try {
@@ -164,7 +185,9 @@ async function syncItem(userId: string, itemId: string) {
         accounts?: PlaidAccount[];
         next_cursor: string;
         has_more: boolean;
+        transactions_update_status?: string;
       }>('/transactions/sync', { access_token: token, cursor, count: 500 });
+      updateStatus = res.transactions_update_status ?? updateStatus;
       added.push(...res.added);
       modified.push(...res.modified);
       removed.push(...res.removed);
@@ -181,46 +204,40 @@ async function syncItem(userId: string, itemId: string) {
         continue;
       }
       if (error instanceof PlaidError && (error.code === 'ITEM_LOGIN_REQUIRED' || error.code === 'PENDING_EXPIRATION')) {
-        await db()`update private.plaid_items set status = 'login_required', error_code = ${error.code} where user_id = ${userId} and item_id = ${itemId}`;
-        return { itemId, status: 'login_required', transactions: 0, removed: 0 };
+        await db('plaid_set_status', { p_user: userId, p_item: itemId, p_status: 'login_required', p_error: error.code });
+        return { itemId, status: 'login_required', transactions: 0, removed: 0, skipped: 0, ready: true };
       }
       throw error;
     }
   }
-  if (accounts.length === 0) accounts = (await plaid<{ accounts: PlaidAccount[] }>('/accounts/get', { access_token: token })).accounts;
+  // Accounts come with the transactions feed, which lists only accounts that carry transactions (not
+  // investment or retirement accounts). Until Plaid has prepared them, they arrive with a later refresh.
 
-  const now = new Date().toISOString();
-  let transactions = 0;
-  let deletions = 0;
-  await db().begin(async (sql) => {
-    const storedRows = await sql`
-      select record_id, data, deleted from public.records
-      where user_id = ${userId} and table_name in ('transactions', 'accounts') and record_id like 'plaid-%'`;
-    const stored = new Map(storedRows.map((r) => [r.record_id as string, { data: r.data as Record<string, unknown> | null, deleted: r.deleted as boolean }]));
-    const [settings] = await sql`
-      select data ->> 'currency' as currency from public.records
-      where user_id = ${userId} and table_name = 'settings' and record_id = 'settings' and not deleted`;
-    const writes = planWrites({ added, modified, removed, accounts, institutionName: item.institution_name, stored, displayCurrency: settings?.currency ?? null, now });
-    transactions = writes.filter((w) => w.table_name === 'transactions' && !w.deleted).length;
-    deletions = writes.filter((w) => w.deleted).length;
-    if (writes.length > 0) {
-      // Written as this user's rows; the server sets the change time, so every device pulls them.
-      await sql`
-        insert into public.records (user_id, table_name, record_id, data, deleted, edited_at)
-        select ${userId}::uuid, w.table_name, w.record_id, w.data, w.deleted, ${now}::timestamptz
-        from jsonb_to_recordset(${sql.json(writes)}) as w(table_name text, record_id text, data jsonb, deleted boolean)
-        on conflict (user_id, table_name, record_id)
-        do update set data = excluded.data, deleted = excluded.deleted, edited_at = excluded.edited_at`;
-    }
-    await sql`
-      update private.plaid_items set sync_cursor = ${cursor ?? null}, status = 'ok', error_code = null, last_synced_at = now()
-      where user_id = ${userId} and item_id = ${itemId}`;
+  const stored = new Map<string, StoredRecord>(context.records.map((r) => [r.record_id, { data: r.data, deleted: r.deleted }]));
+  const versions = Object.fromEntries(context.records.map((r) => [r.record_id, r.updated_at]));
+  const writes = planWrites({ added, modified, removed, accounts, institutionName: context.institutionName, stored, displayCurrency: context.currency, now: new Date().toISOString() });
+  // Written as this user's rows with a server change time, so every device pulls them. Records edited
+  // since the context was read are skipped and the cursor stays put, so the next refresh retries them.
+  const applied = await db<{ written: number; skipped: number }>('plaid_apply_sync', {
+    p_user: userId,
+    p_item: itemId,
+    p_cursor: cursor ?? null,
+    p_writes: writes,
+    p_versions: versions,
   });
-  return { itemId, status: 'ok', transactions, removed: deletions };
+  return {
+    itemId,
+    status: 'ok',
+    transactions: writes.filter((w) => w.table_name === 'transactions' && !w.deleted).length,
+    removed: writes.filter((w) => w.deleted).length,
+    skipped: applied.skipped,
+    // False while Plaid is still preparing this bank's transactions (right after connecting).
+    ready: updateStatus === 'INITIAL_UPDATE_COMPLETE' || updateStatus === 'HISTORICAL_UPDATE_COMPLETE',
+  };
 }
 
 async function sync(userId: string, itemId: string | null) {
-  const ids = itemId ? [itemId] : (await db()`select item_id from private.plaid_items where user_id = ${userId}`).map((r) => r.item_id as string);
+  const ids = itemId ? [itemId] : (await db<Connection[]>('plaid_connections', { p_user: userId })).map((r) => r.item_id);
   const items = [];
   for (const id of ids) items.push(await syncItem(userId, id));
   return { items };
@@ -232,7 +249,7 @@ async function remove(userId: string, itemId: string) {
     if (!(error instanceof PlaidError && error.code === 'ITEM_NOT_FOUND')) throw error;
   });
   // The delete trigger removes the token from Vault. Imported transactions stay in the account.
-  await db()`delete from private.plaid_items where user_id = ${userId} and item_id = ${itemId}`;
+  await db('plaid_remove_connection', { p_user: userId, p_item: itemId });
   return { removed: true };
 }
 

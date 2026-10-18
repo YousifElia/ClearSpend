@@ -403,8 +403,15 @@ inspector_port = 8083
 # The Deno major version to use.
 deno_version = 2
 
-# [edge_runtime.secrets]
-# secret_key = "env(SECRET_VALUE)"
+# Secrets for Edge Functions started by `supabase start`: the CLI fills these env() values from
+# supabase/functions/.env (git-ignored; see supabase/functions/.env.example). Without this section the
+# functions get no Plaid keys. Never put these in a VITE_ variable.
+[edge_runtime.secrets]
+PLAID_CLIENT_ID = "env(PLAID_CLIENT_ID)"
+PLAID_SECRET = "env(PLAID_SECRET)"
+PLAID_ENV = "env(PLAID_ENV)"
+PLAID_COUNTRY_CODES = "env(PLAID_COUNTRY_CODES)"
+PLAID_REDIRECT_URI = "env(PLAID_REDIRECT_URI)"
 
 # ClearSpend's bank connections (supabase/functions/plaid). Secrets: supabase/functions/.env.
 # verify_jwt: only signed-in users can call it; it also checks the user itself.

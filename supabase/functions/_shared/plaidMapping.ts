@@ -6,13 +6,17 @@
  * Rules:
  *  - Plaid amounts are positive for money leaving the account. Outflows become expenses; inflows
  *    become income (paycheques, interest) or refunds (money back from a merchant).
- *  - Moves between the person's own accounts (transfers, credit-card payments) can't be paired
- *    reliably, so they're kept with "excluded" set: they still count toward tracked balances but
- *    never as spending or income.
+ *  - Moves between the person's own accounts (transfers, credit-card payments, the payment side
+ *    arriving on a loan account) and borrowed money (loan disbursements) can't be paired reliably,
+ *    so they're kept with "excluded" set: they still count toward tracked balances but never as
+ *    spending or income.
  *  - Pending transactions are skipped until they post (Plaid replaces them with a new id).
- *  - The bank owns the amount and date. Once a transaction exists, the person's own changes
- *    (category, description, notes, excluded) are kept when the bank updates it, and a transaction
- *    the person deleted stays deleted.
+ *  - The bank owns the amount and date. Until the person edits a transaction, it follows the bank's
+ *    latest view, including a changed category (Plaid sometimes re-categorizes a transaction after
+ *    first sending it). Once they edit it, their changes (category, description, notes, excluded)
+ *    are kept when the bank updates it. A transaction the person deleted stays deleted.
+ *  - "Edited by the person" is recorded the way the app records any edit: `updatedAt` moves away
+ *    from `createdAt`. Bank writes keep the two equal.
  *  - Bank accounts get an opening balance that makes ClearSpend's tracked balance equal the bank's
  *    reported balance at each refresh, until the person edits the account themselves.
  */
@@ -69,6 +73,11 @@ export function classify(t: Pick<PlaidTransaction, 'amount' | 'personal_finance_
   if (primary === 'TRANSFER_IN' || primary === 'TRANSFER_OUT' || detailed === 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT') {
     return { type: inflow ? 'income' : 'expense', categoryId: null, excluded: true };
   }
+  // Money arriving on a loan account is the payment made from another of your accounts, and a loan
+  // disbursement is borrowed money: neither is income or a refund.
+  if (inflow && (primary === 'LOAN_PAYMENTS' || primary === 'LOAN_DISBURSEMENTS')) {
+    return { type: 'income', categoryId: null, excluded: true };
+  }
   if (inflow && primary === 'INCOME') {
     if (detailed === 'INCOME_WAGES') return { type: 'income', categoryId: 'cat-employment', excluded: false };
     if (detailed === 'INCOME_DIVIDENDS' || detailed === 'INCOME_INTEREST_EARNED') return { type: 'income', categoryId: 'cat-investment', excluded: false };
@@ -114,8 +123,10 @@ export function toTransactionRecord(t: PlaidTransaction, existing: StoredRecord 
   if (existing?.deleted) return null;
   const kind = classify(t);
   const currency = t.iso_currency_code ?? t.unofficial_currency_code ?? null;
-  const bankOwned = { type: kind.type, amountMinor: toMinor(t.amount), date: t.date, updatedAt: now };
-  if (existing?.data) return { ...existing.data, ...bankOwned };
+  const bankOwned = { type: kind.type, amountMinor: toMinor(t.amount), date: t.date };
+  const editedByPerson = existing?.data && existing.data.updatedAt !== existing.data.createdAt;
+  if (existing?.data && editedByPerson) return { ...existing.data, ...bankOwned };
+  const createdAt = (existing?.data?.createdAt as string | undefined) ?? now;
   const currencyNote = currency && displayCurrency && currency !== displayCurrency ? `Bank amount in ${currency}; ClearSpend doesn't convert currencies.` : '';
   return {
     id: bankTransactionId(t.transaction_id),
@@ -133,7 +144,9 @@ export function toTransactionRecord(t: PlaidTransaction, existing: StoredRecord 
     recurringId: null,
     recurringDueDate: null,
     goalEntryId: null,
-    createdAt: now,
+    createdAt,
+    // Kept equal to createdAt while the bank manages it, so a later edit by the person is detectable.
+    updatedAt: createdAt,
   };
 }
 

@@ -59,6 +59,13 @@ describe('classifying bank transactions', () => {
     expect(classify(tx('cc', 300, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT')).excluded).toBe(true);
     expect(classify(tx('loan', 300, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_STUDENT_LOAN_PAYMENT'))).toEqual({ type: 'expense', categoryId: 'cat-debt', excluded: false });
   });
+
+  it('keeps payments arriving on a loan account, and borrowed money, out of income and refunds', () => {
+    // As Plaid Sandbox reports them: the loan side of a payment is money in, categorized as a loan payment.
+    expect(classify(tx('l-in', -250, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_MORTGAGE_PAYMENT'))).toEqual({ type: 'income', categoryId: null, excluded: true });
+    expect(classify(tx('l-in2', -250, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_OTHER_PAYMENT'))).toEqual({ type: 'income', categoryId: null, excluded: true });
+    expect(classify(tx('disb', -5000, 'LOAN_DISBURSEMENTS', 'LOAN_DISBURSEMENTS_OTHER_DISBURSEMENT'))).toEqual({ type: 'income', categoryId: null, excluded: true });
+  });
 });
 
 describe('bank transaction records', () => {
@@ -81,10 +88,26 @@ describe('bank transaction records', () => {
 
   it('keeps your own changes when the bank updates a transaction, and keeps deletions', () => {
     const first = toTransactionRecord(tx('a', 42.11, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES'), undefined, NOW, 'CAD')!;
-    const edited: StoredRecord = { deleted: false, data: { ...first, categoryId: 'cat-dining', description: 'Lunch with Sam', notes: 'mine', excluded: true } };
-    const updated = toTransactionRecord(tx('a', 44, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', { date: '2026-10-11' }), edited, LATER, 'CAD')!;
-    expect(updated).toMatchObject({ categoryId: 'cat-dining', description: 'Lunch with Sam', notes: 'mine', excluded: true, amountMinor: 4400, date: '2026-10-11', createdAt: NOW, updatedAt: LATER });
+    expect(first).toMatchObject({ createdAt: NOW, updatedAt: NOW });
+    // Editing in the app moves updatedAt on, as every edit does (src/data/transactions.ts).
+    const EDITED = '2026-10-16T18:00:00.000Z';
+    const edited: StoredRecord = { deleted: false, data: { ...first, categoryId: 'cat-dining', description: 'Lunch with Sam', notes: 'mine', excluded: true, updatedAt: EDITED } };
+    const updated = toTransactionRecord(tx('a', 44, 'TRANSFER_OUT', 'TRANSFER_OUT_SAVINGS', { date: '2026-10-11' }), edited, LATER, 'CAD')!;
+    expect(updated).toMatchObject({ categoryId: 'cat-dining', description: 'Lunch with Sam', notes: 'mine', excluded: true, amountMinor: 4400, date: '2026-10-11', createdAt: NOW, updatedAt: EDITED });
+    expect(transactionRecordSchema.parse(updated)).toBeTruthy();
     expect(toTransactionRecord(tx('a', 44, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES'), { deleted: true, data: null }, LATER, 'CAD')).toBeNull();
+  });
+
+  it('follows the bank’s new category for a transaction you haven’t edited', () => {
+    // As seen in Plaid's Sandbox: first sent as a transfer, re-sent seconds later as a grocery purchase.
+    const first = toTransactionRecord(tx('g', 48.25, 'TRANSFER_OUT', 'TRANSFER_OUT_ACCOUNT_TRANSFER', { name: 'CARD PURCHASE 1234', merchant_name: null }), undefined, NOW, 'CAD')!;
+    expect(first).toMatchObject({ type: 'expense', categoryId: null, excluded: true });
+    const regrouped = toTransactionRecord(tx('g', 48.25, 'FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES', { merchant_name: 'Synthetic Grocer' }), { deleted: false, data: first }, LATER, 'CAD')!;
+    expect(regrouped).toMatchObject({ type: 'expense', categoryId: 'cat-groceries', excluded: false, notes: '', description: 'Synthetic Grocer', createdAt: NOW, updatedAt: NOW });
+    expect(transactionRecordSchema.parse(regrouped)).toBeTruthy();
+    // And the other way: a purchase the bank later recognizes as a card payment leaves spending.
+    const payment = toTransactionRecord(tx('g', 48.25, 'LOAN_PAYMENTS', 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT'), { deleted: false, data: regrouped }, LATER, 'CAD')!;
+    expect(payment).toMatchObject({ categoryId: null, excluded: true });
   });
 });
 
