@@ -68,10 +68,24 @@ async function callPlaid<T>(client: () => ReturnType<typeof loadSupabase>, body:
     throw new BankError('Can’t reach the ClearSpend server. Check your connection and try again.', 'offline');
   }
   const context = (error as { context?: Response }).context;
-  const payload = (await context?.json().catch(() => null)) as { error?: string; message?: string } | null;
-  if (payload?.error === 'not_configured') throw new BankError('Bank connections aren’t set up on this ClearSpend server yet.', 'not-configured');
-  if (payload?.error === 'plaid') throw new BankError(payload.message || 'The bank connection service returned an error. Try again in a moment.', 'bank');
-  throw new BankError('Something went wrong with the bank connection. Try again in a moment.', 'other');
+  throw bankErrorFrom((await context?.json().catch(() => null)) as PlaidFailure | null);
+}
+
+interface PlaidFailure {
+  error?: string;
+  message?: string;
+  retryAfterSeconds?: number;
+}
+
+/** What the person is told when the `plaid` function refuses or fails a request. */
+export function bankErrorFrom(payload: PlaidFailure | null): BankError {
+  if (payload?.error === 'not_configured') return new BankError('Bank connections aren’t set up on this ClearSpend server yet.', 'not-configured');
+  if (payload?.error === 'rate_limited') {
+    const minutes = Math.max(1, Math.ceil((payload.retryAfterSeconds ?? 60) / 60));
+    return new BankError(`That’s a lot of bank requests in a short time. Try again in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}.`, 'rate-limited');
+  }
+  if (payload?.error === 'plaid') return new BankError(payload.message || 'The bank connection service returned an error. Try again in a moment.', 'bank');
+  return new BankError('Something went wrong with the bank connection. Try again in a moment.', 'other');
 }
 
 function supabaseBank(client: () => ReturnType<typeof loadSupabase>): BankService {

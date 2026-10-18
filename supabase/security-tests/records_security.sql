@@ -197,6 +197,24 @@ begin
   end if;
 end $$;
 
+-- The refused edit is written back: the stored version gets a new server time, so the device that
+-- sent the older edit pulls it instead of keeping its own copy.
+do $$
+declare
+  before timestamptz;
+begin
+  select updated_at into before from public.records where record_id = 'tx-a-1';
+  insert into public.records (table_name, record_id, data, deleted, edited_at)
+  values ('transactions', 'tx-a-1', '{"id":"tx-a-1","description":"Another older edit"}', false, '2026-09-30T12:00:00Z')
+  on conflict (user_id, table_name, record_id) do update set data = excluded.data, deleted = excluded.deleted, edited_at = excluded.edited_at;
+  if (select data ->> 'description' from public.records where record_id = 'tx-a-1') <> 'Test coffee' then
+    raise exception 'FAIL: an older edit overwrote a newer one';
+  end if;
+  if (select updated_at from public.records where record_id = 'tx-a-1') <= before then
+    raise exception 'FAIL: a refused older edit wasn''t written back for the device that sent it';
+  end if;
+end $$;
+
 -- A newer edit wins; a newer deletion leaves a tombstone without data.
 insert into public.records (table_name, record_id, data, deleted, edited_at)
 values ('transactions', 'tx-a-1', '{"id":"tx-a-1","description":"Newer edit"}', false, '2026-10-02T10:00:00Z')

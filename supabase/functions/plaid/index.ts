@@ -12,11 +12,15 @@
  * Who is calling: the user id always comes from the caller's session, validated by Supabase Auth
  * (auth.getUser), never from the request body. Anonymous sign-ins are refused.
  *
- * Database access: only the seven `public.plaid_*` functions in
- * supabase/migrations/20261017120000_plaid_server_functions.sql, called with the service-role key
- * Supabase provides to Edge Functions. Those functions are executable by service_role only, each
- * scoped to one user and connection; there is no direct database connection. The service-role key
- * is needed because the tokens must be unreachable with a user's own session.
+ * Database access: only the `public.plaid_*` functions in supabase/migrations (seven in
+ * 20261017120000_plaid_server_functions.sql, plus plaid_take_quota in 20261018130000_sync_hardening.sql),
+ * called with the service-role key Supabase provides to Edge Functions. Those functions are
+ * executable by service_role only, each scoped to one user and connection; there is no direct
+ * database connection. The service-role key is needed because the tokens must be unreachable with a
+ * user's own session.
+ *
+ * Rate limits (LIMITS below): each user may only ask for so much work that reaches Plaid per period;
+ * past that the answer is 429 { error: 'rate_limited', retryAfterSeconds } with a Retry-After header.
  *
  * Secrets (supabase/functions/.env locally, mapped in supabase/config.toml; project secrets when
  * hosted): PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV (sandbox | production), optional
@@ -255,6 +259,18 @@ async function remove(userId: string, itemId: string) {
 
 const text = (value: unknown) => (typeof value === 'string' && value.length > 0 && value.length < 500 ? value : null);
 
+/**
+ * Per user, per kind of work that calls Plaid. Generous for a person (connecting checks back about
+ * ten times in 30 seconds; a refresh is a click), tight enough that a stuck script or a stolen session
+ * can't run up Plaid usage. New connections are Items, which Plaid counts (and bills in production).
+ */
+const LIMITS: Record<string, { limit: number; windowSeconds: number }> = {
+  sync: { limit: 40, windowSeconds: 60 },
+  link_token: { limit: 20, windowSeconds: 3600 },
+  exchange: { limit: 10, windowSeconds: 86_400 },
+  remove: { limit: 20, windowSeconds: 3600 },
+};
+
 Deno.serve(async (req) => {
   const origin = req.headers.get('Origin');
   const cors = corsHeaders(origin, ORIGINS);
@@ -269,6 +285,11 @@ Deno.serve(async (req) => {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     if (body.action === 'status') return reply(await status(userId));
     if (!configured()) return reply({ error: 'not_configured' }, 503);
+    const quota = typeof body.action === 'string' ? LIMITS[body.action] : undefined;
+    if (quota) {
+      const wait = await db<number>('plaid_take_quota', { p_user: userId, p_action: body.action, p_limit: quota.limit, p_window_seconds: quota.windowSeconds });
+      if (wait > 0) return json({ error: 'rate_limited', retryAfterSeconds: wait }, 429, { ...cors, 'Retry-After': String(wait) });
+    }
     switch (body.action) {
       case 'link_token':
         return reply(await linkToken(userId, text(body.itemId)));

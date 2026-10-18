@@ -53,8 +53,8 @@ begin
       raise exception 'FAIL: public.% must be SECURITY DEFINER with an empty search_path', f.proname;
     end if;
   end loop;
-  if total <> 7 then
-    raise exception 'FAIL: expected 7 plaid server functions, found %', total;
+  if total <> 8 then
+    raise exception 'FAIL: expected 8 plaid server functions, found %', total;
   end if;
 end $$;
 
@@ -318,6 +318,47 @@ begin
      or (select data ->> 'notes' from public.records where record_id = 'plaid-tx-sec-old') <> 'Mine' then
     raise exception 'FAIL: a device sent back the amount of a bank record from before the bookkeeping: %', (select data from public.records where record_id = 'plaid-tx-sec-old');
   end if;
+end $$;
+reset role;
+
+-- Rate limits for the plaid function (supabase/migrations/20261018130000_sync_hardening.sql): counted
+-- per user and kind of work, refused past the limit until the period ends, out of reach of API roles.
+do $$
+begin
+  if has_table_privilege('anon', 'private.plaid_rate_limits', 'select') or has_table_privilege('authenticated', 'private.plaid_rate_limits', 'select')
+     or has_table_privilege('authenticated', 'private.plaid_rate_limits', 'update') or has_table_privilege('authenticated', 'private.plaid_rate_limits', 'delete') then
+    raise exception 'FAIL: an API role has privileges on private.plaid_rate_limits';
+  end if;
+end $$;
+
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+do $$
+begin
+  if public.plaid_take_quota('00000000-0000-4000-8000-0000000000c1', 'sync', 2, 3600) <> 0 or public.plaid_take_quota('00000000-0000-4000-8000-0000000000c1', 'sync', 2, 3600) <> 0 then
+    raise exception 'FAIL: a request within the limit was refused';
+  end if;
+  if public.plaid_take_quota('00000000-0000-4000-8000-0000000000c1', 'sync', 2, 3600) not between 1 and 3600 then
+    raise exception 'FAIL: a request over the limit was allowed, or got no wait time';
+  end if;
+  if public.plaid_take_quota('00000000-0000-4000-8000-0000000000c1', 'link_token', 2, 3600) <> 0 then
+    raise exception 'FAIL: different kinds of work share one limit';
+  end if;
+  if public.plaid_take_quota('00000000-0000-4000-8000-0000000000c1', 'sync', 2, 0) <> 0 then
+    raise exception 'FAIL: the count didn''t start again once its period ended';
+  end if;
+end $$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000c1","role":"authenticated"}', true);
+do $$
+begin
+  begin
+    perform public.plaid_take_quota('00000000-0000-4000-8000-0000000000c1', 'sync', 1000000, 1);
+    raise exception 'FAIL: a signed-in user can use the rate limit counter';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 reset role;
 

@@ -60,7 +60,8 @@ describe('public.records security (real Postgres)', () => {
       ['anon keeping Supabase’s default grants', 'revoke all on public.records from anon, authenticated;', 'revoke all on public.records from authenticated;'],
       ['the owner taken from the request', 'new.user_id := coalesce(auth.uid(), new.user_id);', 'new.user_id := coalesce(new.user_id, auth.uid());'],
       ['owners changeable by update', 'new.user_id := old.user_id;'],
-      ['older edits allowed to overwrite newer ones', 'if new.edited_at < old.edited_at then\n      return null;\n    end if;'],
+      ['older edits allowed to overwrite newer ones', 'if new.edited_at < old.edited_at then', 'if false then'],
+      ['a refused edit not sent back to its device', 'new := old;', 'return null;'],
       [
         'anonymous sign-ins let in',
         "using (not coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false))\nwith check (not coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false));",

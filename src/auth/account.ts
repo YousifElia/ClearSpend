@@ -71,7 +71,7 @@ export interface BankService {
   disconnect(itemId: string): Promise<void>;
 }
 
-export type BankErrorKind = 'offline' | 'not-configured' | 'bank' | 'other';
+export type BankErrorKind = 'offline' | 'not-configured' | 'bank' | 'rate-limited' | 'other';
 
 export class BankError extends Error {
   constructor(

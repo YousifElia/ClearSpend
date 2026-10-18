@@ -223,6 +223,23 @@ describe('plaid function: who can call it', () => {
     }
   });
 
+  it.runIf(keys)('limits how much Plaid work each user can ask for, without affecting anyone else', async () => {
+    const email = uniqueEmail('plaid-limit');
+    const userId = await createConfirmedUser(email, PASSWORD);
+    created.push(userId);
+    const d = await signedInClient(email, PASSWORD);
+    // A refresh with no connections reaches no bank, so the limit can be reached quickly.
+    for (let i = 0; i < 40; i++) expect((await call(d, { action: 'sync' })).status, `refresh ${i + 1}`).toBe(200);
+    const limited = await call(d, { action: 'sync' });
+    expect(limited.status).toBe(429);
+    expect(limited.data).toMatchObject({ error: 'rate_limited' });
+    expect(Number(limited.data.retryAfterSeconds)).toBeGreaterThan(0);
+    expect(Number(limited.data.retryAfterSeconds)).toBeLessThanOrEqual(60);
+    // Other kinds of request, and other people, aren't affected.
+    expect((await call(d, { action: 'status' })).status).toBe(200);
+    expect((await call(b, { action: 'sync' })).status).toBe(200);
+  });
+
   it('keeps the server-only database functions, the private schema and Vault out of reach of signed-in users', async () => {
     const tryRpc = await b.rpc('plaid_access_token', { p_user: aId, p_item: 'any' });
     expect(tryRpc.error?.code).toBe('42501');

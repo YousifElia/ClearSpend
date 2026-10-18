@@ -147,6 +147,34 @@ export function defineEngineScenarios(backends: Array<[string, () => Promise<Syn
         expect(await pendingCount(b)).toBe(0);
       });
 
+      it('sends the account’s version back to a device whose edit was refused as older, so it never stays out of step', async () => {
+        const a = await signedInDevice();
+        const b = await signedInDevice();
+        await a.transactions.add(tx('t1', { description: 'Original' }));
+        await sync(a);
+        await sync(b);
+
+        at('2026-10-01T10:00:00.000Z');
+        await a.transactions.update('t1', { description: 'Edited on A' });
+        await sync(a);
+        await sync(b);
+        expect((await b.transactions.get('t1'))?.description).toBe('Edited on A');
+        // Later changes move B's pull position past A's edit.
+        at('2026-10-01T10:03:00.000Z');
+        await a.transactions.add(tx('t2'));
+        await sync(a);
+        await sync(b);
+
+        // B's clock runs behind: its later edit carries an earlier time and loses.
+        at('2026-10-01T10:05:00.000Z');
+        await b.transactions.update('t1', { description: 'Edited on B, whose clock is slow' });
+        await b.syncOutbox.update(['transactions', 't1'], { queuedAt: Date.parse('2026-10-01T10:00:00.000Z') * 1000 - 1 });
+        await sync(b);
+        for (const db of [a, b]) expect((await db.transactions.get('t1'))?.description).toBe('Edited on A');
+        expect(await server.get(ALICE.id, 'transactions', 't1')).toMatchObject({ description: 'Edited on A' });
+        expect(await pendingCount(b)).toBe(0);
+      });
+
       it('does not bring back a record deleted after an offline edit, but an edit made after the deletion wins', async () => {
         const a = await signedInDevice();
         const b = await signedInDevice();

@@ -1,7 +1,8 @@
 /**
  * In-memory stand-in for the Supabase `records` table, with the same rules the database enforces
  * (supabase/migrations): rows are scoped to one user, every write gets a fresh server timestamp,
- * edit times are capped at server time, an older edit never replaces a newer one, and a deletion
+ * edit times are capped at server time, an older edit never replaces a newer one (the stored version
+ * is written again with a new server time, so the device that sent it pulls it back), and a deletion
  * keeps the row as a tombstone without its data. src/sync/engine.test.ts runs the same scenarios
  * against this fake and against the real SQL on PGlite.
  */
@@ -39,7 +40,10 @@ export class FakeSyncServer {
           const now = this.stamp();
           const edited = Math.min(Date.parse(row.edited_at), now);
           const existing = this.rows.get(key);
-          if (existing && edited < Date.parse(existing.edited_at)) continue;
+          if (existing && edited < Date.parse(existing.edited_at)) {
+            existing.updated_at = new Date(now).toISOString();
+            continue;
+          }
           this.rows.set(key, {
             user_id: userId,
             table_name: row.table_name,
