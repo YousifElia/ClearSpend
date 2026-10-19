@@ -8,9 +8,13 @@
   },
   "include": [
     "src/integration",
+    "src/hosted",
     "vitest.integration.config.ts",
+    "vitest.hosted.config.ts",
     "e2e",
-    "playwright.config.ts"
+    "e2e-hosted",
+    "playwright.config.ts",
+    "playwright.hosted.config.ts"
   ],
   "exclude": []
 }

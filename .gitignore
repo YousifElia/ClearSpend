@@ -24,6 +24,8 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+# Except the hosted build's fixed settings (no addresses or keys): see .env.hosted.
+!.env.hosted
 
 # Playwright output
 test-results/

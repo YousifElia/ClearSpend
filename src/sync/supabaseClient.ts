@@ -11,12 +11,21 @@ export interface SupabaseConfig {
   publishableKey: string;
 }
 
+/**
+ * Set in hosted builds (.env.hosted): the site must have an account server. Without valid settings it
+ * shows an error instead of quietly running local-only, where nothing would sync.
+ */
+export function accountsRequired(env: Record<string, unknown> = import.meta.env): boolean {
+  return env.VITE_ACCOUNTS_REQUIRED === 'true';
+}
+
 export function readSupabaseConfig(env: Record<string, unknown> = import.meta.env): SupabaseConfig | null {
   const url = typeof env.VITE_SUPABASE_URL === 'string' ? env.VITE_SUPABASE_URL.trim() : '';
   const publishableKey = typeof env.VITE_SUPABASE_PUBLISHABLE_KEY === 'string' ? env.VITE_SUPABASE_PUBLISHABLE_KEY.trim() : '';
   if (!url || !publishableKey) return null;
-  // Only HTTPS, except a Supabase instance running on this computer.
-  if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)) return null;
+  // Only HTTPS, except a Supabase instance running on this computer (never in a hosted build).
+  const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url);
+  if (!/^https:\/\//.test(url) && !(local && !accountsRequired(env))) return null;
   return { url: url.replace(/\/+$/, ''), publishableKey };
 }
 

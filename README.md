@@ -239,13 +239,57 @@ What that means when your edits and the bank's updates cross ([migration](supaba
 
 ClearSpend is an installable web app (PWA): a production build has an app manifest, icons, and a service worker that keeps the app itself available offline. Your records were always offline-capable; they live in the browser's database.
 
-1. **Host it at an https address.** Any static host works, for example Cloudflare Pages or Netlify (both have free plans): build command `npm run build`, output folder `dist`. [`public/_redirects`](public/_redirects) makes every route serve the app. For accounts, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the host's build settings, and add the address to the hosted Supabase project's redirect URLs. The phone can't use the local Supabase stack on your computer.
+1. **Host it at an https address** (see [Private beta](#private-beta-hosted) for the full steps). Any static host works, for example Cloudflare Pages or Netlify (both have free plans): build command `npm run build:hosted`, output folder `dist`. [`public/_redirects`](public/_redirects) makes every route serve the app. The phone can't use the local Supabase stack on your computer.
 2. **iPhone:** open the address in Safari → Share → **Add to Home Screen**. **Android:** open it in Chrome → menu → **Install app**.
 3. It opens full-screen like an app, starts without a connection once it has been opened online, and shows "A new version of ClearSpend is ready" after an update.
 
 Each address keeps its own data: the installed app starts empty unless you sign in (with accounts) or restore a backup.
 
 **App Store and TestFlight instead?** Possible later by wrapping the app with Capacitor, but it needs the Apple Developer Program ($99 US a year), a Mac or a paid cloud Mac build service (Xcode and the iPhone simulator don't run on Windows), Sign in with Apple alongside Google, account deletion inside the app, and Apple's review, which can reject apps that mostly wrap a website.
+
+## Private beta (hosted)
+
+The steps to put ClearSpend on the internet for you and a few friends, with Plaid Sandbox only. Each step says who does it; anything that needs an account, a password, a secret or money is yours, and nothing here connects a real bank or creates a paid service.
+
+**1. Supabase project** (you sign in, then Claude checks and applies, after you confirm):
+
+1. Connect the Supabase MCP server in Claude Code (`/mcp` → supabase → sign in). Claude lists your projects and confirms the target, its region (Canada Central preferred) and its plan (Free) with you before any write.
+2. Claude applies the five migrations in order, recording the same versions as the local files, then runs both [`supabase/security-tests`](supabase/security-tests/) files on the project (they roll back) and Supabase's security advisors. Your local records are never uploaded.
+
+**2. Authentication** (you, in the Supabase dashboard; Claude can't enter credentials):
+
+| Setting | Where | Value |
+|---|---|---|
+| Site URL and redirect URLs | Authentication → URL Configuration | The site's address (for example `https://clearspend.pages.dev`), plus `http://localhost:5173` if you also use the local app with this project |
+| Email sign-in | Authentication → Sign In / Providers → Email | On, **Confirm email** on, minimum password length 8, anonymous sign-ins off |
+| Custom SMTP | Authentication → Emails → SMTP Settings | Needed before friends can confirm accounts or reset passwords (below) |
+| Google | Authentication → Sign In / Providers → Google | The client ID and secret of a Google OAuth client (below) |
+
+- **Why custom SMTP:** Supabase's built-in email only reaches members of your Supabase organization, about 2 emails an hour. Friends would never receive their confirmation or password-reset links. Use a transactional email provider (for example Resend, Postmark or Amazon SES; Resend's free plan sends 3,000 a month), verify a domain you own with the DNS records the provider gives you (SPF and DKIM), and enter the provider's SMTP host, port, user and password in Supabase. Then raise the email rate limit (Authentication → Rate Limits) to suit a handful of people.
+- **Google:** in Google Cloud (Google Auth Platform → Clients) create a **Web application** client with the authorized redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`. While the consent screen is in *Testing*, only the Google accounts you list as test users (up to 100) can sign in, which suits a private beta.
+
+**3. Plaid Sandbox on the hosted project:**
+
+1. You: `npx supabase login` (opens your browser), then `npx supabase secrets set --project-ref <project-ref> --env-file supabase/functions/.env` (the Sandbox keys stay out of the chat and out of the site), and `npx supabase secrets set --project-ref <project-ref> ALLOWED_ORIGINS=https://<the site's address>`.
+2. Claude deploys the `plaid` function (JWT verification on) and checks that it answers only the site's address.
+
+**4. The site on Cloudflare Pages** (you sign in; Claude builds):
+
+1. Put the hosted values in `.env.hosted.local` (git-ignored): `VITE_SUPABASE_URL=https://<project-ref>.supabase.co` and the **publishable** key. `npm run build:hosted` refuses to build without them, with a local or private-network address, or with a secret key, and writes `dist/_headers` (security headers; the content security policy starts report-only).
+2. You: `npx wrangler login`, then `npx wrangler pages deploy dist --project-name clearspend` (direct upload; no Git host needed). The address is `https://clearspend.pages.dev` unless you add a domain.
+3. A hosted build without its settings shows "ClearSpend isn't set up correctly" instead of running local-only, so nobody can use it believing their records sync when they don't.
+
+**5. Test before inviting anyone** (you run these: they sign in, which Claude doesn't do on hosted services):
+
+1. Create two dedicated test accounts: Authentication → Users → Add user, "Auto Confirm User" on. Use made-up names and data only. The tests delete everything in these two accounts, and refuse to run if either holds anything that doesn't look like test data.
+2. Fill `.env.hosted-tests.local` (git-ignored) with `HOSTED_SUPABASE_URL`, `HOSTED_SUPABASE_PUBLISHABLE_KEY`, `HOSTED_PROJECT_REF_CONFIRM` (the project ref again), `HOSTED_APP_URL`, and the two accounts' `HOSTED_USER_A_EMAIL` / `HOSTED_USER_A_PASSWORD` / `HOSTED_USER_B_EMAIL` / `HOSTED_USER_B_PASSWORD`.
+3. `npm run test:hosted`: access rules (visitors, and each account against the other's transactions, budgets and accounts), sync between two devices (offline changes, lost replies, repeated sends, a refused edit coming back), sign-in, sign-out, account switching and sessions revoked elsewhere, and the Plaid Sandbox function (connection, import without duplicates, edits kept, isolation, disconnection, rate limits, CORS headers, no tokens in responses).
+4. `npm run test:hosted:e2e`: the deployed site in Chrome with separate browser profiles: two profiles of one account syncing edits and deletions, switching accounts, offline changes, and installability (manifest, icons, service worker, security headers).
+5. By hand, because they need a real inbox or a phone: sign up with a new address and confirm it from the email, reset a password from the email, sign in with Google, and install the app on an iPhone (Safari → Share → Add to Home Screen) and an Android phone (Chrome → Install app).
+
+Until those have run against the hosted project, treat the hosted deployment as unverified: everything above has been tested on the local stack only.
+
+**Remaining limits for a beta:** the Free plan pauses a project after a week without activity (the app keeps working on each device; sync and bank refreshes resume once you restore the project in the dashboard) and has no downloadable daily backups, so ask friends to keep an occasional backup (Settings → Data → Download backup). There's no account deletion inside the app yet: delete a user in the dashboard after disconnecting their banks.
 
 ## Project layout
 
