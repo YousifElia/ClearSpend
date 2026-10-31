@@ -8,6 +8,8 @@
 --    Supabase's own functions do (from the `request.jwt.claims` setting);
 --  - Supabase's default privileges, which GRANT ALL on new public tables and functions to the
 --    API roles. Mirroring them matters: the migration must take away what it doesn't want.
+--    Projects created since May 2026 have no such grants: src/test/pgliteSupabase.ts can remove
+--    them, and src/sync/database.test.ts runs the checks both ways.
 
 create role anon nologin noinherit;
 create role authenticated nologin noinherit;

@@ -14,9 +14,9 @@
  *
  * Database access: only the `public.plaid_*` functions in supabase/migrations (seven in
  * 20261017120000_plaid_server_functions.sql, plus plaid_take_quota in 20261018130000_sync_hardening.sql),
- * called with the service-role key Supabase provides to Edge Functions. Those functions are
+ * called with the project's secret key, which Supabase provides to Edge Functions. Those functions are
  * executable by service_role only, each scoped to one user and connection; there is no direct
- * database connection. The service-role key is needed because the tokens must be unreachable with a
+ * database connection. The secret key is needed because the tokens must be unreachable with a
  * user's own session.
  *
  * Rate limits (LIMITS below): each user may only ask for so much work that reaches Plaid per period;
@@ -27,13 +27,14 @@
  * PLAID_COUNTRY_CODES (default CA,US) and PLAID_REDIRECT_URI (for banks that use OAuth), and
  * ALLOWED_ORIGINS, the app's address(es) when hosted (see ../_shared/cors.ts; unset, only local
  * development pages may call this from a browser, and with production keys none). Supabase provides
- * SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.
+ * SUPABASE_URL and the project's API keys (read in ../_shared/apiKeys.ts).
  *
  * Bank transactions are written into the user's `public.records` rows, so every signed-in device
  * receives them through the normal sync. Tokens live encrypted in Vault, referenced from
  * `private.plaid_items` (supabase/migrations/20261016120000_plaid_items.sql).
  */
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { publishableKey, secretKey } from '../_shared/apiKeys.ts';
 import { corsHeaders, originAllowed, originPolicy } from '../_shared/cors.ts';
 import { planWrites, type PlaidAccount, type PlaidTransaction, type StoredRecord } from '../_shared/plaidMapping.ts';
 
@@ -50,7 +51,7 @@ const ORIGINS = originPolicy(env('ALLOWED_ORIGINS'), PLAID_ENV);
 
 let serverClient: SupabaseClient | null = null;
 /** Server credentials: used only to call the public.plaid_* functions. */
-const server = () => (serverClient ??= createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false, autoRefreshToken: false } }));
+const server = () => (serverClient ??= createClient(env('SUPABASE_URL'), secretKey(env), { auth: { persistSession: false, autoRefreshToken: false } }));
 
 class HttpError extends Error {
   constructor(
@@ -98,7 +99,7 @@ async function db<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 async function signedInUser(req: Request): Promise<string | null> {
   const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
   if (!token) return null;
-  const supabase = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY') || env('SUPABASE_PUBLISHABLE_KEY'), { auth: { persistSession: false } });
+  const supabase = createClient(env('SUPABASE_URL'), publishableKey(env), { auth: { persistSession: false } });
   // Validates the session with Supabase Auth; the user id is never taken from the request body.
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user || data.user.is_anonymous) return null;

@@ -21,9 +21,32 @@ export const MIGRATIONS: string[] = Object.keys(migrationFiles)
   .sort()
   .map((path) => migrationFiles[path]!);
 
-export async function createSupabaseLikeDb(migrations: string[] = MIGRATIONS): Promise<PGlite> {
+/**
+ * `automaticGrants: false` is a project as Supabase now creates them (the default for new projects
+ * since 30 May 2026): the API roles get nothing on new public tables, functions and sequences, so
+ * only the migrations' explicit grants count. New functions stay executable by PUBLIC, though: that
+ * is Postgres's built-in default, which a per-schema revoke (the form in Supabase's guide) can't
+ * remove, so each migration has to. `publicExecute: false` removes that default as well, so nothing
+ * can depend on it either.
+ */
+export interface SupabaseLikeOptions {
+  automaticGrants?: boolean;
+  publicExecute?: boolean;
+}
+
+const WITHOUT_AUTOMATIC_GRANTS = `
+  alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated, service_role;
+  alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated, service_role;
+  alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated, service_role;
+  alter default privileges for role postgres in schema public revoke execute on functions from public;
+`;
+const WITHOUT_PUBLIC_EXECUTE = 'alter default privileges for role postgres revoke execute on functions from public;';
+
+export async function createSupabaseLikeDb(migrations: string[] = MIGRATIONS, { automaticGrants = true, publicExecute = true }: SupabaseLikeOptions = {}): Promise<PGlite> {
   const pg = await PGlite.create();
   await pg.exec(shim);
+  if (!automaticGrants) await pg.exec(WITHOUT_AUTOMATIC_GRANTS);
+  if (!publicExecute) await pg.exec(WITHOUT_PUBLIC_EXECUTE);
   for (const sql of migrations) await pg.exec(sql);
   return pg;
 }
@@ -98,8 +121,8 @@ export class PgliteSyncServer {
 
   private constructor(readonly pg: PGlite) {}
 
-  static async create(): Promise<PgliteSyncServer> {
-    return new PgliteSyncServer(await createSupabaseLikeDb());
+  static async create(options?: SupabaseLikeOptions): Promise<PgliteSyncServer> {
+    return new PgliteSyncServer(await createSupabaseLikeDb(MIGRATIONS, options));
   }
 
   /** Empty the table, the bank connections and the users between tests. */
