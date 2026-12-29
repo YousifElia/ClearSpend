@@ -4,7 +4,7 @@
  * look at what each account holds and to empty it. Settings come from .env.hosted-tests.local (see
  * src/hosted/hostedStack.ts); run from your own terminal.
  */
-import { foreignRows, type StoredRow } from '../src/hosted/testData';
+import { foreignRows, refusal, type StoredRow } from '../src/hosted/testData';
 
 export interface HostedTestEnv {
   supabaseUrl: string;
@@ -68,7 +68,7 @@ export async function emptyTestAccount(user: 'a' | 'b'): Promise<void> {
   const res = await rest(user, 'records?select=table_name,record_id,data,deleted');
   if (!res.ok) throw new Error(`Couldn't read test account ${user.toUpperCase()} (${res.status})`);
   const foreign = foreignRows((await res.json()) as StoredRow[]);
-  if (foreign.length > 0) throw new Error(`Test account ${user.toUpperCase()} holds ${foreign.length} records that don't look like test data. Use a dedicated test account.`);
+  if (foreign.length > 0) throw new Error(refusal(user.toUpperCase(), foreign));
   const removed = await rest(user, 'records?record_id=neq.', { method: 'DELETE' });
   if (!removed.ok) throw new Error(`Couldn't empty test account ${user.toUpperCase()} (${removed.status})`);
 }

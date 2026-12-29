@@ -34,3 +34,6 @@ backups/
 test-results/
 playwright-report/
 dist-pwa-test/
+
+# Wrangler (Cloudflare Pages) temporary files
+.wrangler/

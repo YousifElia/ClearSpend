@@ -37,6 +37,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.1
 import { publishableKey, secretKey } from '../_shared/apiKeys.ts';
 import { corsHeaders, originAllowed, originPolicy } from '../_shared/cors.ts';
 import { planWrites, type PlaidAccount, type PlaidTransaction, type StoredRecord } from '../_shared/plaidMapping.ts';
+import { collectChanges, type Changes } from '../_shared/plaidPages.ts';
 
 const env = (name: string) => Deno.env.get(name) ?? '';
 const PLAID_ENV = env('PLAID_ENV') === 'production' ? 'production' : 'sandbox';
@@ -173,50 +174,18 @@ async function syncItem(userId: string, itemId: string) {
   const token = await accessToken(userId, itemId);
   const context = await db<SyncContext | null>('plaid_sync_context', { p_user: userId, p_item: itemId });
   if (!context) throw new HttpError(404, { error: 'not_found' });
-  const start: string | undefined = context.cursor ?? undefined;
-  let cursor = start;
-  let added: PlaidTransaction[] = [];
-  let modified: PlaidTransaction[] = [];
-  let removed: Array<{ transaction_id: string }> = [];
-  let accounts: PlaidAccount[] = [];
-  let updateStatus = '';
-
-  for (let page = 0; page < 100; page++) {
-    try {
-      const res = await plaid<{
-        added: PlaidTransaction[];
-        modified: PlaidTransaction[];
-        removed: Array<{ transaction_id: string }>;
-        accounts?: PlaidAccount[];
-        next_cursor: string;
-        has_more: boolean;
-        transactions_update_status?: string;
-      }>('/transactions/sync', { access_token: token, cursor, count: 500 });
-      updateStatus = res.transactions_update_status ?? updateStatus;
-      added.push(...res.added);
-      modified.push(...res.modified);
-      removed.push(...res.removed);
-      if (res.accounts?.length) accounts = res.accounts;
-      cursor = res.next_cursor;
-      if (!res.has_more) break;
-    } catch (error) {
-      if (error instanceof PlaidError && error.code === 'TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION') {
-        // The bank changed data mid-way: start this refresh again from where it began.
-        cursor = start;
-        added = [];
-        modified = [];
-        removed = [];
-        continue;
-      }
-      if (error instanceof PlaidError && (error.code === 'ITEM_LOGIN_REQUIRED' || error.code === 'PENDING_EXPIRATION')) {
-        await db('plaid_set_status', { p_user: userId, p_item: itemId, p_status: 'login_required', p_error: error.code });
-        return { itemId, status: 'login_required', transactions: 0, removed: 0, skipped: 0, ready: true };
-      }
-      throw error;
+  let changes: Changes<PlaidTransaction, PlaidAccount>;
+  try {
+    changes = await collectChanges<PlaidTransaction, PlaidAccount>((cursor) => plaid('/transactions/sync', { access_token: token, cursor, count: 500 }), context.cursor ?? undefined);
+  } catch (error) {
+    if (error instanceof PlaidError && (error.code === 'ITEM_LOGIN_REQUIRED' || error.code === 'PENDING_EXPIRATION')) {
+      await db('plaid_set_status', { p_user: userId, p_item: itemId, p_status: 'login_required', p_error: error.code });
+      return { itemId, status: 'login_required', transactions: 0, removed: 0, skipped: 0, ready: true };
     }
+    throw error;
   }
-  // Accounts come with the transactions feed, which lists only accounts that carry transactions (not
-  // investment or retirement accounts). Until Plaid has prepared them, they arrive with a later refresh.
+  // Until Plaid has prepared a bank's transactions, they and their accounts arrive with a later refresh.
+  const { added, modified, removed, accounts, cursor, updateStatus } = changes;
 
   const stored = new Map<string, StoredRecord>(context.records.map((r) => [r.record_id, { data: r.data, deleted: r.deleted }]));
   const versions = Object.fromEntries(context.records.map((r) => [r.record_id, r.updated_at]));

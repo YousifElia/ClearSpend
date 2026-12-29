@@ -157,17 +157,17 @@ All test users and records are synthetic and are deleted afterwards. The local m
 
 | Layer | Fake / simulated | PGlite (real Postgres, Supabase shim) | Local Supabase stack | Hosted Supabase |
 |---|---|---|---|---|
-| Access rules (RLS, grants, ownership) | — | `npm test` | `test:db:local`, `test:integration:local` | not yet |
-| Sync engine scenarios | `npm test` | `npm test` | `test:integration:local` | not yet |
-| Sign-in, email links, sessions | `npm test` (fake account service) | — | `test:integration:local`, `test:e2e:local` | not yet |
-| Whole app across browser profiles | — | — | `test:e2e:local` | not yet |
+| Access rules (RLS, grants, ownership) | — | `npm test` | `test:db:local`, `test:integration:local` | `test:hosted`; the SQL checks in `supabase/security-tests` not yet |
+| Sync engine scenarios | `npm test` | `npm test` | `test:integration:local` | `test:hosted` |
+| Sign-in, email links, sessions | `npm test` (fake account service) | — | `test:integration:local`, `test:e2e:local` | `test:hosted` (sign-in and sessions); email links not yet |
+| Whole app across browser profiles | — | — | `test:e2e:local` | `test:hosted:e2e` |
 | Sign in with Google | `npm test` (button and flow) | — | redirect to Google checked with a placeholder client; a real Google login needs your OAuth client | not yet |
-| Bank connections (Plaid) | `npm test` (conversion rules, Settings panel with a fake bank) | `npm test` (token storage rules, server-only database functions) | `test:db:local` (Vault, function privileges), `test:integration:local` (the function against Plaid's real Sandbox) and `test:e2e:local` (the whole journey in Chrome); the Sandbox tests run once Sandbox keys are set | not yet |
-| Installable app, offline start | — | — | `test:e2e:local` (`pwa` project: production build) | not yet |
-| The API key variables hosted projects provide | `npm test` (choosing and parsing the keys) | — | checked by hand: the function in a throwaway container with only those variables. The stack itself provides only the older ones | not yet |
+| Bank connections (Plaid) | `npm test` (conversion rules, Settings panel with a fake bank) | `npm test` (token storage rules, server-only database functions) | `test:db:local` (Vault, function privileges), `test:integration:local` (the function against Plaid's real Sandbox) and `test:e2e:local` (the whole journey in Chrome); the Sandbox tests run once Sandbox keys are set | `test:hosted` (the function with a Sandbox bank); Plaid's window opens on the live site (checked by hand), connecting a bank through it not yet |
+| Installable app, offline start | — | — | `test:e2e:local` (`pwa` project: production build) | `test:hosted:e2e`; opening offline checked by hand; a real phone not yet |
+| The API key variables hosted projects provide | `npm test` (choosing and parsing the keys) | — | checked by hand: the function in a throwaway container with only those variables. The stack itself provides only the older ones | `test:hosted` (signed-in calls work with the keys the project provides) |
 | Database dump and restore | — | checked by hand: records restored from a local dump with an identical fingerprint | dump commands checked by hand with `--local` | not yet |
 
-Real email delivery, a hosted project's settings and rate limits, real banks, and production hosting haven't been tested.
+The hosted column was last checked on 2026-12-29. Real email delivery, Supabase's own sign-in limits, real banks and real phones haven't been tested.
 
 **Troubleshooting Docker Desktop on Windows:** if it quits at start-up with "remove `…\Docker\run\dockerInference`: The file cannot be accessed by the system" (or the same error for `docker-secrets-engine\engine.sock`), a socket file left by an earlier run can't be removed by Windows. Quit Docker Desktop and delete that file from WSL, for example `wsl --exec rm -f /mnt/c/Users/<you>/AppData/Local/Docker/run/dockerInference`, then start Docker Desktop again.
 
@@ -284,7 +284,7 @@ The steps to put ClearSpend on the internet for you and a few friends, with Plai
 
 | Setting | Where | Value |
 |---|---|---|
-| Site URL and redirect URLs | Authentication → URL Configuration | The site's address (the one `wrangler` prints in step 4), plus `http://localhost:5173` if you also use the local app with this project |
+| Site URL and redirect URLs | Authentication → URL Configuration | The site's address, `https://clearspend-app.pages.dev` (step 4), plus `http://localhost:5173` if you also use the local app with this project |
 | Email sign-in | Authentication → Sign In / Providers → Email | On, **Confirm email** on, minimum password length 8, anonymous sign-ins off |
 | Custom SMTP | Authentication → Emails → SMTP Settings | Needed before friends can confirm accounts or reset passwords (below) |
 | Google | Authentication → Sign In / Providers → Google | The client ID and secret of a Google OAuth client (below) |
@@ -295,12 +295,12 @@ The steps to put ClearSpend on the internet for you and a few friends, with Plai
 **3. Plaid Sandbox on the hosted project:**
 
 1. You: `npx supabase login` (opens your browser), then `npx supabase secrets set --project-ref <project-ref> --env-file supabase/functions/.env` (the Sandbox keys stay out of the chat and out of the site), and `npx supabase secrets set --project-ref <project-ref> ALLOWED_ORIGINS=https://<the site's address>`.
-2. Claude deploys the `plaid` function (JWT verification on) and checks that it answers only the site's address.
+2. You: `npx supabase functions deploy plaid --project-ref <project-ref> --use-api` (builds without Docker; JWT verification stays on, from `supabase/config.toml`). Run it again after any change in `supabase/functions/`. Claude then checks that the function answers only the site's address and refuses requests without a valid session; `npm run test:hosted` (step 5) checks it signed in.
 
 **4. The site on Cloudflare Pages** (you sign in; Claude builds):
 
 1. Put the hosted values in `.env.hosted.local` (git-ignored): `VITE_SUPABASE_URL=https://<project-ref>.supabase.co` and the **publishable** key. `npm run build:hosted` refuses to build without them, with a local or private-network address, or with a secret key, and writes `dist/_headers` (security headers; the content security policy starts report-only).
-2. You: `npx wrangler login`, then `npx wrangler pages deploy dist --project-name clearspend` (direct upload; no Git host needed). `wrangler` prints the site's address: `https://clearspend.pages.dev` only if that name is still free, otherwise a variation of it. Use the address it prints for the Site URL, `ALLOWED_ORIGINS` and `HOSTED_APP_URL`.
+2. You: `npx wrangler login`, then, the first time only, `npx wrangler pages project create clearspend-app --production-branch main`. For every release: `npx wrangler pages deploy dist --project-name clearspend-app --branch main` (direct upload; no Git host needed). Keep `--branch main`: without it `wrangler` uses the current Git branch, and any branch other than `main` only gets a preview copy at a different address. The site is `https://clearspend-app.pages.dev` (`clearspend.pages.dev` belongs to someone else). Use that address for the Site URL, `ALLOWED_ORIGINS` and `HOSTED_APP_URL`, not the longer one `wrangler` prints, which belongs to a single deployment.
 3. A hosted build without its settings shows "ClearSpend isn't set up correctly" instead of running local-only, so nobody can use it believing their records sync when they don't.
 
 **5. Test before inviting anyone** (you run these: they sign in, which Claude doesn't do on hosted services):
@@ -308,10 +308,10 @@ The steps to put ClearSpend on the internet for you and a few friends, with Plai
 1. Create two dedicated test accounts: Authentication → Users → Add user, "Auto Confirm User" on. Use made-up names and data only. The tests delete everything in these two accounts, and refuse to run if either holds anything that doesn't look like test data.
 2. Fill `.env.hosted-tests.local` (git-ignored) with `HOSTED_SUPABASE_URL`, `HOSTED_SUPABASE_PUBLISHABLE_KEY`, `HOSTED_PROJECT_REF_CONFIRM` (the project ref again), `HOSTED_APP_URL`, and the two accounts' `HOSTED_USER_A_EMAIL` / `HOSTED_USER_A_PASSWORD` / `HOSTED_USER_B_EMAIL` / `HOSTED_USER_B_PASSWORD`.
 3. `npm run test:hosted`: access rules (visitors, and each account against the other's transactions, budgets and accounts), sync between two devices (offline changes, lost replies, repeated sends, a refused edit coming back), sign-in, sign-out, account switching and sessions revoked elsewhere, and the Plaid Sandbox function (connection, import without duplicates, edits kept, isolation, disconnection, rate limits, CORS headers, no tokens in responses).
-4. `npm run test:hosted:e2e`: the deployed site in Chrome with separate browser profiles: two profiles of one account syncing edits and deletions, switching accounts, offline changes, and installability (manifest, icons, service worker, security headers).
+4. `npm run test:hosted:e2e`: the deployed site in Chrome with separate browser profiles: two profiles of one account syncing edits and deletions, switching accounts, offline changes, and installability (manifest, icons, service worker, security headers). Start it only after step 3 has finished: both empty the same two accounts, so running them together makes tests fail for no reason. In PowerShell, `npm run test:hosted; npm run test:hosted:e2e` runs one after the other.
 5. By hand, because they need a real inbox or a phone: sign up with a new address and confirm it from the email, reset a password from the email, sign in with Google, and install the app on an iPhone (Safari → Share → Add to Home Screen) and an Android phone (Chrome → Install app).
 
-Until those have run against the hosted project, treat the hosted deployment as unverified: everything above has been tested on the local stack only.
+Steps 3 and 4 passed on the hosted project on 2026-12-29 (20 server tests, 4 browser tests). Step 5 is still to do, so treat email, Google sign-in and phones as unverified. Run steps 3 and 4 again after publishing a change to the site, the bank function or the database.
 
 **Remaining limits for a beta:** the Free plan pauses a project after about a week of low activity (the app keeps working on each device; sync and bank refreshes resume once you restore the project in the dashboard) and makes **no automatic backups**, so take them yourself ([below](#backups-of-a-hosted-project)) and ask friends to keep an occasional one of their own. There's no account deletion inside the app yet: delete a user in the dashboard after disconnecting their banks.
 

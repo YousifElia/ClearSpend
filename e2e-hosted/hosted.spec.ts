@@ -127,5 +127,7 @@ test('installs as an app: manifest, icons and an offline-ready service worker at
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
+  // The first visit installs it; it takes charge of the page from the next load.
+  await page.reload();
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null).catch(() => false), { timeout: 20_000 }).toBe(true);
 });

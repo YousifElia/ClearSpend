@@ -14,11 +14,12 @@
  *
  * The tests delete everything in both test accounts before and after, so they refuse to run if
  * either account holds anything a test run couldn't have made (src/hosted/testData.ts). Never point
- * them at a real account.
+ * them at a real account, and never run them at the same time as `npm run test:hosted:e2e`: both use
+ * the same two accounts, so one would delete the other's records mid-test.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { hostedSupabaseUrl } from '../config/hostedBuild';
-import { foreignRows, type StoredRow } from './testData';
+import { foreignRows, refusal, type StoredRow } from './testData';
 
 export interface HostedStack {
   url: string;
@@ -86,7 +87,7 @@ export async function emptyTestAccount(client: SupabaseClient, label: string): P
   const { data, error } = await client.from('records').select('table_name, record_id, deleted, data');
   if (error) throw new Error(`Couldn't read test account ${label}: ${error.message}`);
   const foreign = foreignRows((data ?? []) as StoredRow[]);
-  if (foreign.length > 0) throw new Error(`Test account ${label} holds ${foreign.length} records that don't look like test data. Use a dedicated test account.`);
+  if (foreign.length > 0) throw new Error(refusal(label, foreign));
   const removed = await client.from('records').delete().neq('record_id', '');
   if (removed.error) throw new Error(`Couldn't empty test account ${label}: ${removed.error.message}`);
 }

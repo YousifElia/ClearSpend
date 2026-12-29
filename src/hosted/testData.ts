@@ -16,9 +16,17 @@ export interface StoredRow {
 }
 
 /**
+ * The account "Start fresh" adds on the welcome screen (src/features/onboarding/Welcome.tsx), as long
+ * as nobody has edited it. The browser tests start each new account that way.
+ */
+const isUntouchedStarterAccount = (r: StoredRow) =>
+  r.table_name === 'accounts' && r.data?.name === 'Chequing' && r.data.openingBalanceMinor === 0 && r.data.updatedAt === r.data.createdAt;
+
+/**
  * The rows a test run wouldn't have made. Allowed: deletion markers, the default categories and
- * settings, the tests' own "hosted-…" records and "E2E …" transactions, and bank records only when
- * they belong to an account of Plaid's Sandbox test bank. A real bank's records never pass.
+ * settings, the untouched starter account, the tests' own "hosted-…" records and "E2E …"
+ * transactions, and bank records only when they belong to an account of Plaid's Sandbox test bank. A
+ * real bank's records never pass.
  */
 export function foreignRows(rows: readonly StoredRow[]): StoredRow[] {
   const sandboxAccounts = new Set(
@@ -30,9 +38,17 @@ export function foreignRows(rows: readonly StoredRow[]): StoredRow[] {
     r.deleted ||
     r.table_name === 'categories' ||
     r.table_name === 'settings' ||
+    isUntouchedStarterAccount(r) ||
     r.record_id.startsWith('hosted-') ||
     String(r.data?.description ?? '').startsWith('E2E ') ||
     (r.table_name === 'accounts' && sandboxAccounts.has(r.record_id)) ||
     (r.table_name === 'transactions' && r.record_id.startsWith('plaid-') && sandboxAccounts.has(String(r.data?.accountId ?? '')));
   return rows.filter((r) => !fromTests(r));
+}
+
+/** Why a test account isn't emptied. Names the records (table and id, never their contents). */
+export function refusal(label: string, foreign: readonly StoredRow[]): string {
+  const named = foreign.slice(0, 5).map((r) => `${r.table_name} ${r.record_id}`);
+  if (foreign.length > named.length) named.push('…');
+  return `Test account ${label} holds ${foreign.length} record(s) that don't look like test data (${named.join(', ')}). Use a dedicated test account.`;
 }
