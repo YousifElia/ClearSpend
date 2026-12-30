@@ -5,7 +5,7 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { createSupabaseRemote, SyncError } from '../sync/remote';
-import { adminClient, APP_URL, deleteUsers, hashParams, openVerifyLink, publicClient, signedInClient, uniqueEmail, verifyLink, waitForEmail } from './localStack';
+import { adminClient, APP_URL, defaultLink, deleteUsers, emailedCode, hashParams, openVerifyLink, publicClient, signedInClient, uniqueEmail, waitForEmail } from './localStack';
 
 const created: string[] = [];
 afterAll(async () => {
@@ -24,19 +24,22 @@ describe('local Supabase Auth', () => {
     const early = await client.auth.signInWithPassword({ email, password: 'correct horse battery' });
     expect(early.error?.code).toBe('email_not_confirmed');
 
-    const mail = await waitForEmail(email, /confirm/i);
-    const landing = await openVerifyLink(verifyLink(mail));
-    expect(landing.origin).toBe(APP_URL);
-    expect(hashParams(landing).get('type')).toBe('signup');
-    expect(hashParams(landing).get('access_token')).toBeTruthy();
+    // ClearSpend's own email: the link opens the app itself, which exchanges the code.
+    const mail = await waitForEmail(email, /^Confirm your email for ClearSpend$/);
+    expect(mail.html).toContain(email);
+    const { link, tokenHash, type } = emailedCode(mail);
+    expect(link.origin).toBe(APP_URL);
+    expect(type).toBe('email');
+    const confirmed = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
+    expect(confirmed.error).toBeNull();
+    expect(confirmed.data.user?.email).toBe(email);
 
     const signedIn = await client.auth.signInWithPassword({ email, password: 'correct horse battery' });
     expect(signedIn.error).toBeNull();
     expect(signedIn.data.user?.email).toBe(email);
 
     // The same link can't be used twice: the app shows "That email link has expired or was already used".
-    const again = await openVerifyLink(verifyLink(mail));
-    expect(hashParams(again).get('error_code') ?? hashParams(again).get('error')).toBeTruthy();
+    expect((await publicClient().auth.verifyOtp({ token_hash: tokenHash, type: 'email' })).error?.code).toBe('otp_expired');
   });
 
   it('rejects wrong passwords, unknown emails and weak passwords with the codes the app explains', async () => {
@@ -73,11 +76,10 @@ describe('local Supabase Auth', () => {
     const client = publicClient(new Map());
     expect((await client.auth.resetPasswordForEmail(email, { redirectTo: `${APP_URL}/` })).error).toBeNull();
 
-    const landing = await openVerifyLink(verifyLink(await waitForEmail(email, /reset/i)));
-    expect(landing.origin).toBe(APP_URL);
-    const params = hashParams(landing);
-    expect(params.get('type')).toBe('recovery'); // the app opens "Choose a new password"
-    expect((await client.auth.setSession({ access_token: params.get('access_token')!, refresh_token: params.get('refresh_token')! })).error).toBeNull();
+    const { link, tokenHash, type } = emailedCode(await waitForEmail(email, /^Reset your ClearSpend password$/));
+    expect(link.origin).toBe(APP_URL);
+    expect(type).toBe('recovery'); // the app opens "Choose a new password"
+    expect((await client.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' })).error).toBeNull();
     expect((await client.auth.updateUser({ password: 'new password 2' })).error).toBeNull();
 
     const fresh = publicClient();
@@ -85,14 +87,27 @@ describe('local Supabase Auth', () => {
     expect((await fresh.auth.signInWithPassword({ email, password: 'new password 2' })).error).toBeNull();
   });
 
-  it('only redirects email links to allowed addresses', async () => {
+  it('sends codes only to the app’s own address, whatever address a sign-up asks for', async () => {
     const email = uniqueEmail('redirect');
-    const client = publicClient();
-    const { data } = await client.auth.signUp({ email, password: 'redirect test 1', options: { emailRedirectTo: 'https://evil.example/steal' } });
+    const { data } = await publicClient().auth.signUp({ email, password: 'redirect test 1', options: { emailRedirectTo: 'https://evil.example/steal' } });
     created.push(data.user!.id);
-    const landing = await openVerifyLink(verifyLink(await waitForEmail(email, /confirm/i)));
-    expect(landing.hostname).not.toBe('evil.example');
+    const mail = await waitForEmail(email, /confirm/i);
+    expect(emailedCode(mail).link.origin).toBe(APP_URL);
+    expect(mail.html).not.toContain('evil.example');
+  });
+
+  it('still accepts the links in Supabase’s default emails, redirecting them only to allowed addresses', async () => {
+    const email = uniqueEmail('default');
+    const { data } = await publicClient().auth.signUp({ email, password: 'default link 1', options: { emailRedirectTo: `${APP_URL}/` } });
+    created.push(data.user!.id);
+    const { tokenHash } = emailedCode(await waitForEmail(email, /confirm/i));
+    const landing = await openVerifyLink(defaultLink(tokenHash, 'signup', 'https://evil.example/steal'));
     expect(landing.origin).toBe(APP_URL);
+    expect(hashParams(landing).get('type')).toBe('signup');
+    expect(hashParams(landing).get('access_token')).toBeTruthy();
+    const again = await openVerifyLink(defaultLink(tokenHash, 'signup', `${APP_URL}/`));
+    expect(again.origin).toBe(APP_URL);
+    expect(hashParams(again).get('error_code')).toBe('otp_expired');
   });
 
   it('turns an expired session whose refresh was revoked into a signed-out sync error, not a crash', async () => {

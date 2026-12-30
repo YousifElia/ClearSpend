@@ -52,17 +52,26 @@ export function hostedBuildProblems(env: Record<string, string | undefined>): st
 }
 
 /**
- * Response headers for Cloudflare Pages (written to dist/_headers). The content security policy is
- * report-only at first: browsers log what it would block without blocking it, so Plaid's window
- * can be checked on the real site before the policy is enforced.
+ * The page's inline scripts, for allowing exactly these in the content security policy. Browsers
+ * read Windows line endings as plain ones, so the text is hashed that way too.
  */
-export function hostedHeaders(supabaseUrl: string): string {
+export function inlineScripts(html: string): string[] {
+  return [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((match) => match[1]!.replace(/\r\n?/g, '\n'));
+}
+
+/**
+ * Response headers for Cloudflare Pages (written to dist/_headers). The content security policy
+ * names everything the site may load or reach; browsers block the rest. `scriptHashes` are the
+ * SHA-256 hashes (base64) of the page's own inline scripts. After changing the policy, open Plaid's
+ * window on the published site: `npm run test:hosted:e2e` does.
+ */
+export function hostedHeaders(supabaseUrl: string, scriptHashes: string[]): string {
   const supabase = hostedSupabaseUrl(supabaseUrl);
   if (!supabase) throw new Error('hostedHeaders needs the hosted project URL');
   const realtime = supabase.replace(/^https:/, 'wss:');
   const policy = [
     "default-src 'self'",
-    "script-src 'self' https://cdn.plaid.com",
+    ["script-src 'self'", ...scriptHashes.map((hash) => `'sha256-${hash}'`), 'https://cdn.plaid.com'].join(' '),
     'frame-src https://cdn.plaid.com',
     `connect-src 'self' ${supabase} ${realtime} https://*.plaid.com`,
     "img-src 'self' data: blob: https:",
@@ -82,7 +91,7 @@ export function hostedHeaders(supabaseUrl: string): string {
     '  X-Frame-Options: DENY',
     '  Referrer-Policy: strict-origin-when-cross-origin',
     '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()',
-    `  Content-Security-Policy-Report-Only: ${policy}`,
+    `  Content-Security-Policy: ${policy}`,
     '/sw.js',
     '  Cache-Control: no-cache',
     '/manifest.webmanifest',

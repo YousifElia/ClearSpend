@@ -5,6 +5,10 @@ import { z } from 'zod';
 import { isValidISODate, isValidMonthKey } from './dates';
 import { MAX_AMOUNT_MINOR } from './money';
 
+// Zod speeds itself up by building code from text, which the hosted site's security policy forbids
+// (src/config/hostedBuild.ts). It would only try, log a warning and carry on; don't let it try.
+z.config({ jitless: true });
+
 export const isoDateSchema = z.string().refine((v) => isValidISODate(v), { error: 'Enter a valid date.' });
 const monthKeySchema = z.string().refine((v) => isValidMonthKey(v), { error: 'Invalid month.' });
 const amountSchema = z

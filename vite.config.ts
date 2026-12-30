@@ -3,7 +3,8 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { hostedBuildProblems, hostedHeaders, hostedSupabaseUrl } from './src/config/hostedBuild';
+import { createHash } from 'node:crypto';
+import { hostedBuildProblems, hostedHeaders, hostedSupabaseUrl, inlineScripts } from './src/config/hostedBuild';
 
 /** Test files that run the migrations on PGlite (see the `test.projects` note below). */
 const PGLITE_SUITES = ['src/sync/database.test.ts', 'src/sync/engine.test.ts', 'src/sync/bankSync.test.ts'];
@@ -14,6 +15,7 @@ const PGLITE_SUITES = ['src/sync/database.test.ts', 'src/sync/engine.test.ts', '
  * or carry a secret key, and write Cloudflare Pages' response headers (dist/_headers).
  */
 function hostedBuild(env: Record<string, string>): Plugin {
+  let page: string | null = null;
   return {
     name: 'clearspend-hosted-build',
     apply: 'build',
@@ -24,8 +26,20 @@ function hostedBuild(env: Record<string, string>): Plugin {
         this.error(`Hosted build refused:${list}\nSet them in .env.hosted.local, or in the host's build settings (README: "Private beta (hosted)").`);
       }
     },
-    generateBundle() {
-      this.emitFile({ type: 'asset', fileName: '_headers', source: hostedHeaders(hostedSupabaseUrl(env.VITE_SUPABASE_URL)!) });
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        page = html;
+      },
+    },
+    generateBundle: {
+      // After Vite has finished index.html, whose inline scripts the headers must allow.
+      order: 'post',
+      handler() {
+        if (!page) this.error('The security headers were about to be written before the page they describe.');
+        const hashes = inlineScripts(page).map((code) => createHash('sha256').update(code).digest('base64'));
+        this.emitFile({ type: 'asset', fileName: '_headers', source: hostedHeaders(hostedSupabaseUrl(env.VITE_SUPABASE_URL)!, hashes) });
+      },
     },
   };
 }
