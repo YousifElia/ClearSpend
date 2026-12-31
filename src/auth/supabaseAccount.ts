@@ -37,12 +37,25 @@ function toAccountError(error: AuthError | Error): AccountError {
   return new AccountError('Something went wrong on the server. Try again in a moment.', 'other');
 }
 
+/** What an email link or Google sign-in left in the address hash. */
+export interface AuthRedirect {
+  /** A one-time code from one of ClearSpend's own emails, still to be exchanged for a session. */
+  code: { tokenHash: string; type: 'email' | 'recovery' } | null;
+  /** From a password-reset email: a new password comes before anything else. */
+  recovery: boolean;
+  linkError: string | null;
+}
+
 /**
- * Email links and Google sign-in land on the app with their result in the address hash. Read it
- * before Supabase clears it.
+ * Reads the address hash the app was opened with. ClearSpend's own emails (supabase/templates) link
+ * straight here with a one-time code. Supabase's default emails and Google sign-in go through the
+ * server first and arrive with a session or an error: read those before Supabase clears them.
  */
-function readAuthRedirect(): { recovery: boolean; linkError: string | null } {
-  const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+export function readAuthRedirect(hash: string): AuthRedirect {
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  const type = params.get('type');
+  const tokenHash = params.get('token_hash');
+  if (tokenHash && (type === 'email' || type === 'recovery')) return { code: { tokenHash, type }, recovery: type === 'recovery', linkError: null };
   const code = params.get('error_code');
   const failed = code ?? params.get('error');
   let linkError: string | null = null;
@@ -51,7 +64,16 @@ function readAuthRedirect(): { recovery: boolean; linkError: string | null } {
   } else if (failed) {
     linkError = 'Signing in didn’t finish. If you cancelled, try again, or use your email and password.';
   }
-  return { recovery: params.get('type') === 'recovery', linkError };
+  return { code: null, recovery: type === 'recovery', linkError };
+}
+
+/** What to tell someone whose emailed code was refused. */
+function linkProblem(error: AuthError, type: 'email' | 'recovery'): string {
+  if (isNetworkError(error)) return 'Can’t reach the ClearSpend server. Check your connection, then open the link in the email again.';
+  if (error.code !== 'otp_expired') return toAccountError(error).message;
+  return type === 'recovery'
+    ? 'That reset link has expired or was already used. Choose “Forgot your password?” to get a new one.'
+    : 'That email link has expired or was already used. If you’ve confirmed your address, sign in below.';
 }
 
 /** Calls the server's `plaid` function as the signed-in user, turning failures into plain messages. */
@@ -111,17 +133,32 @@ function supabaseBank(client: () => ReturnType<typeof loadSupabase>): BankServic
 }
 
 export function createSupabaseAccount(config: SupabaseConfig): AccountService {
-  const emailLink = readAuthRedirect();
-  if (emailLink.linkError) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  const emailLink = readAuthRedirect(window.location.hash);
+  // A code works once: take it out of the address, so it's never reloaded, bookmarked or shared.
+  if (emailLink.code || emailLink.linkError) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  // A link opened in a tab that already shows ClearSpend only changes the hash: start again to read it.
+  window.addEventListener('hashchange', () => {
+    if (readAuthRedirect(window.location.hash).code) window.location.reload();
+  });
   const client = () => loadSupabase(config);
   const redirectTo = () => `${window.location.origin}/`;
 
+  // Exchanged once, however often it's asked for (React repeats start-up effects in development).
+  let exchanged: Promise<string | null> | null = null;
+  /** Swaps an emailed code for a session on this device; returns what to say if that didn't work. */
+  const exchangeCode = ({ tokenHash, type }: NonNullable<AuthRedirect['code']>) =>
+    (exchanged ??= (async () => {
+      const { error } = await (await client()).auth.verifyOtp({ token_hash: tokenHash, type });
+      return error ? linkProblem(error, type) : null;
+    })());
+
   return {
     async restoreSession() {
-      const supabase = await client();
-      const { data, error } = await supabase.auth.getSession();
+      const linkError = emailLink.code ? await exchangeCode(emailLink.code) : emailLink.linkError;
+      const { data, error } = await (await client()).auth.getSession();
       const user = data.session ? toUser(data.session.user) : null;
-      return { user, offline: !user && !!error && isNetworkError(error), recovery: !!user && emailLink.recovery, linkError: emailLink.linkError };
+      // A refused reset link must not offer a new password to whoever was already signed in here.
+      return { user, offline: !user && !!error && isNetworkError(error), recovery: !!user && emailLink.recovery && !linkError, linkError };
     },
 
     onChange(listener) {

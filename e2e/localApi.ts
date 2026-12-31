@@ -77,7 +77,7 @@ export async function serverRows(userId: string): Promise<StoredRow[]> {
   return (await admin(`/rest/v1/records?user_id=eq.${userId}&select=table_name,record_id,data,deleted`)) as StoredRow[];
 }
 
-/** The Auth verification link in the newest matching email in the local mailbox. */
+/** The link in the newest matching ClearSpend email (supabase/templates) in the local mailbox. */
 export async function emailLink(address: string, subject: RegExp, timeoutMs = 20_000): Promise<string> {
   const { mailpitUrl } = stack();
   const deadline = Date.now() + timeoutMs;
@@ -88,8 +88,8 @@ export async function emailLink(address: string, subject: RegExp, timeoutMs = 20
     const match = (search.messages ?? []).find((m) => subject.test(m.Subject));
     if (match) {
       const message = (await fetch(`${mailpitUrl}/api/v1/message/${match.ID}`).then((r) => r.json())) as { HTML: string };
-      const link = /href="([^"]*\/auth\/v1\/verify[^"]*)"/.exec(message.HTML)?.[1];
-      if (!link) throw new Error('No verification link in the email');
+      const link = /href="([^"]*#token_hash=[^"]*)"/.exec(message.HTML)?.[1];
+      if (!link) throw new Error('No ClearSpend link in the email');
       return link.replace(/&amp;/g, '&');
     }
     if (Date.now() > deadline) throw new Error(`No email matching ${subject} to ${address}`);

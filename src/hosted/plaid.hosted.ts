@@ -64,6 +64,9 @@ beforeAll(async () => {
   if (keys) {
     await disconnectAll(a.client);
     await disconnectAll(b.client);
+    // A run that ended less than a minute ago used up B's refreshes: wait until B can ask again.
+    const first = await call(b.client, { action: 'sync' });
+    if (first.status === 429) await new Promise((resolve) => setTimeout(resolve, (Number(first.data.retryAfterSeconds) + 1) * 1000));
   }
   await emptyTestAccount(a.client, 'A');
   await emptyTestAccount(b.client, 'B');
@@ -159,9 +162,13 @@ describe.runIf(keys)('hosted plaid function: Plaid Sandbox bank', () => {
   });
 
   it('limits how much Plaid work one account can ask for, without affecting another', async () => {
-    for (let i = 0; i < 40; i++) expect((await call(b.client, { action: 'sync' })).status, `refresh ${i + 1}`).toBe(200);
-    const limited = await call(b.client, { action: 'sync' });
+    // B may have used some of its 40 a minute already (the isolation test did), so count up to the
+    // refusal. The exact number is checked on the local stack, with a new account.
+    let allowed = 0;
+    let limited = await call(b.client, { action: 'sync' });
+    for (; limited.status === 200 && allowed < 50; allowed++) limited = await call(b.client, { action: 'sync' });
     expect(limited.status).toBe(429);
+    expect(allowed).toBeLessThanOrEqual(40);
     expect(limited.data).toMatchObject({ error: 'rate_limited' });
     expect((await call(a.client, { action: 'sync' })).status).toBe(200);
   });

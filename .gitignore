@@ -27,7 +27,13 @@ Thumbs.db
 # Except the hosted build's fixed settings (no addresses or keys): see .env.hosted.
 !.env.hosted
 
+# Database dumps (README, "Backups of a hosted project"): everyone's records and password hashes.
+backups/
+
 # Playwright output
 test-results/
 playwright-report/
 dist-pwa-test/
+
+# Wrangler (Cloudflare Pages) temporary files
+.wrangler/

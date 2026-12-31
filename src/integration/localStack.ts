@@ -118,14 +118,21 @@ export async function waitForEmail(address: string, subject: RegExp, timeoutMs =
   }
 }
 
-/** The Auth verification link in an email (confirmation, recovery). */
-export function verifyLink(email: Email): string {
-  const match = /href="([^"]*\/auth\/v1\/verify[^"]*)"/.exec(email.html);
-  if (!match) throw new Error(`No verification link in "${email.subject}"`);
-  return match[1]!.replace(/&amp;/g, '&');
+/** The link in one of ClearSpend's own emails (supabase/templates): the app's address and a one-time code. */
+export function emailedCode(email: Email): { link: URL; tokenHash: string; type: string | null } {
+  const href = /href="([^"]*#token_hash=[^"]*)"/.exec(email.html)?.[1];
+  if (!href) throw new Error(`No ClearSpend link in "${email.subject}"`);
+  const link = new URL(href.replace(/&amp;/g, '&'));
+  const params = hashParams(link);
+  return { link, tokenHash: params.get('token_hash') ?? '', type: params.get('type') };
 }
 
-/** Follow a verification link like a browser would, without following the final redirect. */
+/** Where Supabase's default emails would link for the same code: its own address, which redirects to the app. */
+export function defaultLink(tokenHash: string, type: 'signup' | 'recovery', redirectTo: string): string {
+  return `${localStack().apiUrl}/auth/v1/verify?${new URLSearchParams({ token: tokenHash, type, redirect_to: redirectTo }).toString()}`;
+}
+
+/** Open a default link like a browser would, without following the final redirect. */
 export async function openVerifyLink(link: string): Promise<URL> {
   const res = await fetch(link, { redirect: 'manual' });
   const location = res.headers.get('location');

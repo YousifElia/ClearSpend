@@ -1,6 +1,7 @@
 /**
- * Accounts in the browser against the local Supabase stack: switching accounts, sample data, upload
- * consent, wrong passwords, password reset by email, and an expired session. All records are synthetic.
+ * Accounts in the browser against the local Supabase stack: signing up by email, switching accounts,
+ * sample data, upload consent, wrong passwords, password reset by email, and an expired session. All
+ * records are synthetic.
  */
 import { expect, test, type Page } from '@playwright/test';
 import {
@@ -18,6 +19,7 @@ import {
   signIn,
   startFresh,
   uniqueEmail,
+  userIdOf,
 } from './support';
 
 const PASSWORD = 'accounts e2e 1';
@@ -115,6 +117,34 @@ test('records made before signing in are uploaded only after the person agrees',
   await expectSynced(page);
   expect(await descriptions(userId)).toEqual(['Local-only lunch']);
   await context.close();
+});
+
+test('signing up: the emailed link opens the app signed in, on any device, and works only once', async ({ browser }) => {
+  const email = uniqueEmail('e2e-signup');
+  const laptop = await newProfile(browser);
+  await laptop.page.goto('/');
+  await laptop.page.getByRole('button', { name: 'Create an account' }).click();
+  await laptop.page.getByLabel('Email').fill(email);
+  await laptop.page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await laptop.page.getByRole('button', { name: 'Create account' }).click();
+  await expect(laptop.page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  const link = await emailLink(email, /confirm/i);
+  cleanup.push(await userIdOf(email));
+  expect(link).toMatch(/^http:\/\/localhost:5175\/#token_hash=/); // the app itself, not the server's address
+
+  // Opened on the phone, where the email arrived.
+  const phone = await newProfile(browser);
+  await phone.page.goto(link);
+  await expect(phone.page.getByRole('heading', { name: 'How would you like to start?' })).toBeVisible();
+  expect(phone.page.url()).toBe('http://localhost:5175/'); // the one-time code is gone from the address
+
+  // Opened again on the laptop, in the tab that already shows ClearSpend: used up, so sign in instead.
+  await laptop.page.goto(link);
+  await expect(laptop.page.getByText('That email link has expired or was already used. If you’ve confirmed your address, sign in below.')).toBeVisible();
+  await signIn(laptop.page, email, PASSWORD);
+  await expect(laptop.page.getByRole('heading', { name: 'How would you like to start?' })).toBeVisible();
+  await laptop.context.close();
+  await phone.context.close();
 });
 
 test('wrong password, password reset by email, and an expired session that keeps unsynced changes', async ({ browser }) => {

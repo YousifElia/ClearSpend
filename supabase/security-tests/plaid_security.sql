@@ -111,6 +111,8 @@ end $$;
 reset role;
 
 -- As the server (service_role): bank records only, and nothing edited since the refresh read it.
+-- Records are read through plaid_sync_context, as the plaid function does: service_role has no
+-- direct access to public.records on a project without automatic grants (Supabase's default now).
 set local role service_role;
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 
@@ -149,12 +151,12 @@ begin
     '[{"table_name":"transactions","record_id":"plaid-tx-sec-1","data":{"id":"plaid-tx-sec-1","description":"Stale"},"deleted":false}]',
     '{"plaid-tx-sec-1":"2000-01-01T00:00:00+00:00"}');
   if (result ->> 'skipped')::int <> 1 or (public.plaid_sync_context('00000000-0000-4000-8000-0000000000c1', 'item-test') ->> 'cursor') <> 'cursor-1'
-     or (select data ->> 'description' from public.records where record_id = 'plaid-tx-sec-1') <> 'Synthetic' then
+     or (select r -> 'data' ->> 'description' from jsonb_array_elements(public.plaid_sync_context('00000000-0000-4000-8000-0000000000c1', 'item-test') -> 'records') r where r ->> 'record_id' = 'plaid-tx-sec-1') is distinct from 'Synthetic' then
     raise exception 'FAIL: a stale bank write overwrote a newer record or moved the cursor: %', result;
   end if;
 
   -- With the current version, it applies and the cursor moves on.
-  select to_jsonb(updated_at) #>> '{}' into version from public.records where record_id = 'plaid-tx-sec-1';
+  select r ->> 'updated_at' into version from jsonb_array_elements(public.plaid_sync_context('00000000-0000-4000-8000-0000000000c1', 'item-test') -> 'records') r where r ->> 'record_id' = 'plaid-tx-sec-1';
   result := public.plaid_apply_sync('00000000-0000-4000-8000-0000000000c1', 'item-test', 'cursor-3',
     '[{"table_name":"transactions","record_id":"plaid-tx-sec-1","data":{"id":"plaid-tx-sec-1","description":"Updated by the bank"},"deleted":false}]',
     jsonb_build_object('plaid-tx-sec-1', version));
@@ -221,7 +223,7 @@ do $$
 begin
   perform public.plaid_apply_sync('00000000-0000-4000-8000-0000000000c1', 'item-test', 'cursor-5',
     '[{"table_name":"transactions","record_id":"plaid-tx-sec-2","data":{"id":"plaid-tx-sec-2","amountMinor":4400,"date":"2026-09-28","description":"Mine"},"deleted":false}]',
-    jsonb_build_object('plaid-tx-sec-2', (select to_jsonb(updated_at) #>> '{}' from public.records where record_id = 'plaid-tx-sec-2')));
+    jsonb_build_object('plaid-tx-sec-2', (select r ->> 'updated_at' from jsonb_array_elements(public.plaid_sync_context('00000000-0000-4000-8000-0000000000c1', 'item-test') -> 'records') r where r ->> 'record_id' = 'plaid-tx-sec-2')));
 end $$;
 reset role;
 
@@ -273,7 +275,7 @@ do $$
 begin
   perform public.plaid_apply_sync('00000000-0000-4000-8000-0000000000c1', 'item-test', 'cursor-6',
     '[{"table_name":"transactions","record_id":"plaid-tx-sec-2","data":null,"deleted":true}]',
-    jsonb_build_object('plaid-tx-sec-2', (select to_jsonb(updated_at) #>> '{}' from public.records where record_id = 'plaid-tx-sec-2')));
+    jsonb_build_object('plaid-tx-sec-2', (select r ->> 'updated_at' from jsonb_array_elements(public.plaid_sync_context('00000000-0000-4000-8000-0000000000c1', 'item-test') -> 'records') r where r ->> 'record_id' = 'plaid-tx-sec-2')));
 end $$;
 reset role;
 
@@ -303,7 +305,7 @@ do $$
 begin
   perform public.plaid_apply_sync('00000000-0000-4000-8000-0000000000c1', 'item-test', 'cursor-7',
     '[{"table_name":"transactions","record_id":"plaid-tx-sec-old","data":{"id":"plaid-tx-sec-old","amountMinor":1100,"date":"2026-09-01"},"deleted":false}]',
-    jsonb_build_object('plaid-tx-sec-old', (select to_jsonb(updated_at) #>> '{}' from public.records where record_id = 'plaid-tx-sec-old')));
+    jsonb_build_object('plaid-tx-sec-old', (select r ->> 'updated_at' from jsonb_array_elements(public.plaid_sync_context('00000000-0000-4000-8000-0000000000c1', 'item-test') -> 'records') r where r ->> 'record_id' = 'plaid-tx-sec-old')));
 end $$;
 reset role;
 
@@ -362,6 +364,7 @@ begin
 end $$;
 reset role;
 
-select 'plaid security tests passed' as result;
-
 rollback;
+
+-- After the rollback, so it's the last result shown, in the SQL editor too.
+select 'plaid security tests passed' as result;

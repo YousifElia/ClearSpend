@@ -10,6 +10,7 @@ import { App } from '../App';
 import { db } from '../data/db';
 import { updateSettings } from '../data/settings';
 import { ensureDefaults } from '../data/setup';
+import { foreignRows } from '../hosted/testData';
 import { bindToAccount, syncOnce } from '../sync/engine';
 import { FakeAccount } from '../test/fakeAccount';
 import { FakeSyncServer } from '../test/fakeSyncServer';
@@ -96,6 +97,8 @@ describe('with accounts turned on', () => {
     const sam = (await db.syncMeta.get('state'))!.ownerUserId!;
     await waitFor(async () => expect(await server.get(sam, 'settings', 'settings')).toMatchObject({ onboarded: true }), { timeout: 4000 });
     expect(await server.liveIds(sam, 'accounts')).toHaveLength(1);
+    // The hosted tests start their accounts this way too, and must be able to empty them again.
+    expect(foreignRows(await server.remoteFor(sam).pull(null))).toEqual([]);
   }, 20_000);
 
   it('offers Continue with Google only when the server has it turned on', async () => {

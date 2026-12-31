@@ -10,6 +10,7 @@ import { defineBankSyncScenarios } from './bankSyncScenarios';
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 let pglite: PgliteSyncServer | null = null;
+let pgliteWithoutGrants: PgliteSyncServer | null = null;
 
 defineBankSyncScenarios([
   [
@@ -20,8 +21,17 @@ defineBankSyncScenarios([
       return pglite;
     },
   ],
+  [
+    'real migrations on PGlite, without automatic grants (the hosted default)',
+    async () => {
+      pgliteWithoutGrants ??= await PgliteSyncServer.create({ automaticGrants: false });
+      await pgliteWithoutGrants.reset();
+      return pgliteWithoutGrants;
+    },
+  ],
 ]);
 
 afterAll(async () => {
   await pglite?.pg.close();
+  await pgliteWithoutGrants?.pg.close();
 });

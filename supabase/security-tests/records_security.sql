@@ -1,7 +1,7 @@
 -- Security and integrity tests for public.records.
 --
 -- Runs entirely inside one transaction that is rolled back, so it leaves nothing behind: safe to
--- run on a real project (SQL editor, `supabase db` tooling or the Supabase MCP `execute_sql`)
+-- run on a real project (SQL editor or the Supabase MCP `execute_sql`)
 -- as well as in the automated suite (src/sync/database.test.ts, on PGlite).
 -- Every check raises an exception starting with "FAIL:" when it doesn't hold, which aborts the
 -- script; reaching the final SELECT means every check passed.
@@ -270,6 +270,7 @@ begin
   end if;
 end $$;
 
-select 'records security tests passed' as result;
-
 rollback;
+
+-- After the rollback, so it's the last result shown, in the SQL editor too.
+select 'records security tests passed' as result;

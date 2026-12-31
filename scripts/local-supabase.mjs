@@ -3,7 +3,8 @@
 //   node scripts/local-supabase.mjs env     Write .env.local-supabase.local for `npm run dev:local-supabase`:
 //                                           the local API URL and publishable key only.
 //   node scripts/local-supabase.mjs dbtest  Run every supabase/security-tests/*_security.sql inside the
-//                                           local database container (rolled back; leaves nothing behind).
+//                                           local database container, with and without automatic grants
+//                                           (rolled back; leaves nothing behind).
 //
 // The service-role key is never written to any file the app can read.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -38,24 +39,37 @@ function writeEnv() {
   console.log(`Wrote .env.local-supabase.local (API ${status.API_URL}, publishable key only).`);
 }
 
+// The local stack still gives service_role automatic grants; projects created today don't. Taken away
+// inside the script's own transaction (its `begin` joins this one), so its rollback restores them.
+const WITHOUT_AUTOMATIC_GRANTS = `set client_min_messages = error;
+begin;
+revoke all on public.records from service_role;
+revoke all on function public.pull_records(timestamptz, text, text, integer), public.records_before_write(), public.records_bank_merge() from service_role;
+`;
+
 function dbTest() {
   // Not local_supabase_shim.sql: that only stands in for Supabase on PGlite.
   const files = readdirSync('supabase/security-tests').filter((f) => f.endsWith('_security.sql'));
   for (const file of files) {
     const sql = readFileSync(`supabase/security-tests/${file}`, 'utf8');
     const expected = `${file.replace('_security.sql', '')} security tests passed`;
-    // As `postgres`, the same role the SQL editor and MCP use on a hosted project.
-    const result = spawnSync('docker', ['exec', '-i', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A'], {
-      input: sql,
-      encoding: 'utf8',
-    });
-    process.stderr.write(result.stderr ?? '');
-    if (result.status !== 0 || !result.stdout.includes(expected)) {
-      process.stdout.write(result.stdout ?? '');
-      console.error(`\n${file}: FAILED on the local Supabase database.`);
-      process.exit(1);
+    for (const [label, script] of [
+      ['with automatic grants', sql],
+      ['without automatic grants, the hosted default', WITHOUT_AUTOMATIC_GRANTS + sql],
+    ]) {
+      // As `postgres`, the same role the SQL editor and MCP use on a hosted project.
+      const result = spawnSync('docker', ['exec', '-i', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A'], {
+        input: script,
+        encoding: 'utf8',
+      });
+      process.stderr.write(result.stderr ?? '');
+      if (result.status !== 0 || !result.stdout.includes(expected)) {
+        process.stdout.write(result.stdout ?? '');
+        console.error(`\n${file} (${label}): FAILED on the local Supabase database.`);
+        process.exit(1);
+      }
+      console.log(`${file} (${label}): passed`);
     }
-    console.log(`${file}: passed`);
   }
   console.log('Database security tests passed on the local Supabase database.');
 }
